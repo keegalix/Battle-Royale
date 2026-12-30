@@ -34,8 +34,9 @@ function crowd(list: any[], d: Detail | true) {
 }
 /** every model that can be checked for faults, by name */
 export const EVERY: Record<string, () => THREE.BufferGeometry | THREE.Object3D> = {};
-for (const id of W.ALL_WEAPONS) { EVERY['plain ' + id] = () => W.weaponPlain(id); EVERY['plain ' + id + ' ext'] = () => W.weaponPlain(id, true); }
-for (const id of EVERY_ITEM) if (!(W.ALL_WEAPONS as readonly string[]).includes(id)) EVERY['item ' + id] = () => itemGeo(id);
+for (const id of W.ALL_WEAPONS) { EVERY['plain ' + id] = () => W.weaponPlain(id); EVERY['plain ' + id + ' ext'] = () => W.weaponPlain(id, true); EVERY['far gun ' + id + ' ext'] = () => W.weaponFar(id, true); }
+for (const id of EVERY_ITEM) if (!(W.ALL_WEAPONS as readonly string[]).includes(id)) EVERY['item ' + id] = () => itemGeo(id); 
+for (const id of EVERY_ITEM) { EVERY['far item ' + id] = () => itemGeo(id, true); if ((W.ALL_WEAPONS as readonly string[]).includes(id)) EVERY['lying ' + id] = () => itemGeo(id); }
 EVERY['death crate'] = deathCrate; EVERY['supply crate'] = supplyCrate; EVERY['cargo chute'] = cargoChute; EVERY.canopy = canopyGeo as () => THREE.BufferGeometry;
 for (let u = 0; u < 12; u++) { for (const l of [0, 1, 2, 3]) EVERY[`person ${u} gear ${l}`] = () => still(u, l, true); for (const l of [0, 1, 2, 3]) EVERY[`mid person ${u} gear ${l}`] = () => still(u, l, 'mid'); EVERY[`far person ${u}`] = () => still(u, u % 4, 'far'); } for (const v of [12, 13, 16, 19, 21, 22, 28]) EVERY[`person ${v}`] = () => still(v, 0, true); EVERY['person jumping'] = () => still(0, 1, true, 'freefall');
 for (const [n, o] of [['shut', 0], ['open', 1]] as const) EVERY['plane ' + n] = () => { const g = new THREE.Group(), r = new THREE.Mesh(planeRamp(), PAINT), d = new THREE.Mesh(planeDoor(), PAINT); r.position.set(...PLANE.ramp); d.position.set(...PLANE.door); r.rotation.x = o * PLANE.rampTurn; d.rotation.x = o * PLANE.doorTurn; g.add(new THREE.Mesh(planeBody(), PAINT), r, d); return g; };

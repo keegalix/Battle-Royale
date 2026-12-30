@@ -24,11 +24,17 @@ export class Hands {
   range(o: Mind) { const w = weaponOf(o.me); return w ? GUN[w.id].far : 0; }
   /** Reloads, and changes to the gun for the road. */
   tend(o: Mind) { const w = weaponOf(o.me), k = o.me.busy.k; this.pick(o, 35 + o.n.reach * 40, true); if (!w || k !== 'none' || o.now < this.reloadAt) return; const c = tuned(w).capacity; if (w.mag < c * 0.7 && o.me.inv.ammo[WEAPON_INFO[w.id].ammo] > 0) { o.act({ k: 'reload' }); this.reloadAt = o.now + 0.6; } }
-  /** Bandage or medkit, whichever fits. True while it takes, or as soon as one has been started. */
+  /** Which thing would help now, if any. */
+  private cure(o: Mind, below: number, long: boolean): HealId | null {
+    const p = o.me, h = p.inv.heals; let id: HealId | null = null;
+    if (p.health < below) id = p.health < 55 && h.medkit && long ? 'medkit' : h.bandage && p.health < 70 ? 'bandage' : h.medkit && long && p.health < 65 ? 'medkit' : h.syringe && p.health < 80 ? 'syringe' : null; if (!id && long && p.health < 96 && p.boost < 25) id = h.drink ? 'drink' : null; if (!id && p.health < below && h.medkit) id = 'medkit'; return id;
+  }
+  wants(o: Mind, below: number, long: boolean) { return !!this.cure(o, below, long); }
+  /** Before the hands are full: a magazine that is nearly empty comes first. True while that takes. */
+  topUp(o: Mind): boolean { const p = o.me, w = weaponOf(p); if (p.busy.k === 'reload') return true; if (!w || p.busy.k !== 'none' || w.mag >= tuned(w).capacity * 0.4 || !p.inv.ammo[WEAPON_INFO[w.id].ammo]) return false; if (o.now > this.reloadAt) { o.act({ k: 'reload' }); this.reloadAt = o.now + 0.6; } return true; }
+  /** Bandage or medkit, whichever fits; never instead of a reload. True while it takes, or as soon as one has been started. */
   heal(o: Mind, below: number, long: boolean): boolean {
-    const p = o.me, h = p.inv.heals; if (p.busy.k === 'heal') return true; if (p.state !== 'ground' || o.now < this.healAt || p.busy.k !== 'none' && p.busy.k !== 'reload') return false; let id: HealId | null = null;
-    if (p.health < below) id = p.health < 55 && h.medkit && long ? 'medkit' : h.bandage && p.health < 70 ? 'bandage' : h.medkit && long && p.health < 65 ? 'medkit' : h.syringe && p.health < 80 ? 'syringe' : null; if (!id && long && p.health < 96 && p.boost < 25) id = h.drink ? 'drink' : null; if (!id && p.health < below && h.medkit) id = 'medkit';
-    if (!id) return false; o.act({ k: 'heal', id }); this.healAt = o.now + 0.5; return true;
+    const p = o.me; if (p.busy.k === 'heal') return true; if (p.state !== 'ground' || o.now < this.healAt || p.busy.k !== 'none') return false; const id = this.cure(o, below, long); if (!id || this.topUp(o)) return false; o.act({ k: 'heal', id }); this.healAt = o.now + 0.5; return true;
   }
   rest(o: Mind) { const i = o.me.intent; i.fire = i.aim = false; }
 

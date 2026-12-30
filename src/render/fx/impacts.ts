@@ -22,7 +22,7 @@ const c = lin, HIT: Record<Surface, Hit> = {
 const STEEL = [c('#ffe1a0'), c('#b8b6ae'), c('#8c8a84')], CLOTH = c('#d6c9ae'), FOAM = c('#f4f6ee'), FIRE = [c('#fff0b8'), c('#ffb53e'), c('#ff7a24')], SOOT = [c('#5c5650'), c('#746c62'), c('#8b8276')], BURNT = c('#4a3d33'), CORE = c('#241f1c'), FLASH: [number, number, number] = [3, 1.8, 0.8];
 const p0 = { x: 0, y: 0, z: 0 };
 
-export interface Impacts { bullet(x: number, y: number, z: number, nx: number, ny: number, nz: number, s: Surface, f: Frame, strong?: number): void; body(x: number, y: number, z: number, armour: boolean, broke: boolean, f: Frame): void; step(x: number, y: number, z: number, s: Surface, loud: number, f: Frame, vx: number, vz: number): void; land(x: number, y: number, z: number, s: Surface, f: Frame): void; splash(x: number, y: number, z: number, big: number): void; blast(x: number, y: number, z: number, f: Frame): void; begin(): void }
+export interface Impacts { bullet(x: number, y: number, z: number, nx: number, ny: number, nz: number, s: Surface, f: Frame, strong?: number, /** leaves a hole; not on things that drive away */ mark?: boolean): void; body(x: number, y: number, z: number, armour: boolean, broke: boolean, f: Frame): void; step(x: number, y: number, z: number, s: Surface, loud: number, f: Frame, vx: number, vz: number): void; land(x: number, y: number, z: number, s: Surface, f: Frame): void; splash(x: number, y: number, z: number, big: number): void; blast(x: number, y: number, z: number, f: Frame): void; begin(): void }
 export function createImpacts(stage: Stage, world: World, puffs: Puffs, chips: Chips, marks: Marks, rings: Rings): Impacts {
   let left = 0; const far = (x: number, y: number, z: number, f: Frame) => Math.hypot(x - f.eye.x, y - f.eye.y, z - f.eye.z);
   /** height of the waves in src/render/water.ts: on the sea, and on rivers and ponds */ const waves = (level: number) => level < 0.3 ? 0.16 : 0.055;
@@ -32,8 +32,8 @@ export function createImpacts(stage: Stage, world: World, puffs: Puffs, chips: C
   };
   return {
     splash, begin() { left = 26; },
-    bullet(x, y, z, nx, ny, nz, s, f, strong = 1) {
-      const h = HIT[s], d = far(x, y, z, f); if (d > 420) return; if (s === 'water') { if (d < 160) splash(x, y, z, 0.35 * strong); return; } if (h.mark && d < 130) marks.add(x, y, z, nx, ny, nz, h.mark * between(0.8, 1.25) * strong, h.rim, h.hole, 26); if (left-- <= 0) return;
+    bullet(x, y, z, nx, ny, nz, s, f, strong = 1, mark = true) {
+      const h = HIT[s], d = far(x, y, z, f); if (d > 420) return; if (s === 'water') { if (d < 160) splash(x, y, z, 0.35 * strong); return; } if (mark && h.mark && d < 130) marks.add(x, y, z, nx, ny, nz, h.mark * between(0.8, 1.25) * strong, h.rim, h.hole, 26); if (left-- <= 0) return;
       const grow = (1 + d / 70) * strong, n = d > 60 ? 1 : stage.quality ? 3 : 2; for (let i = 0; i < n; i++) { const v = between(0.7, 2.6) * (i ? 1 : 1.4), j = puffs.add(x + nx * 0.03, y + ny * 0.03, z + nz * 0.03, nx * v + between(-0.5, 0.5), ny * v + between(-0.2, 0.6), nz * v + between(-0.5, 0.5), 0.04 * grow, h.puff * between(0.4, 0.72) * grow, between(0.5, 0.95), 0.62, h.dust); puffs.s[j + DRAG] = 3.4; puffs.s[j + RISE] = s === 'sand' || s === 'dirt' || s === 'grass' ? -0.15 : 0.1; }
       if (d > 70) return; const m = Math.round(h.n * (stage.quality ? 1 : 0.5) * strong); for (let i = 0; i < m; i++) { const v = between(1.4, h.glow ? 6.5 : 4), e = between(0.6, 1.3), j = chips.add(x + nx * 0.02, y + ny * 0.02, z + nz * 0.02, nx * v + between(-1.7, 1.7), ny * v + between(-0.4, 2.2), nz * v + between(-1.7, 1.7), h.long * e, h.wide * e, h.wide * between(0.4, 1), h.glow ? between(0.18, 0.42) : between(0.7, 1.8), h.bits[i % h.bits.length], 18); chips.s[j + GLOW] = h.glow; chips.s[j + HOP] = 0.3; }
     },

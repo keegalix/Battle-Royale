@@ -1,0 +1,8 @@
+// Cars that are only scenery next to the drivable ones, and the church bell from inside the belfry. node dev/run.mjs dev/scripts/island-cars.mjs --out verification/cars
+export default async ({ ready, ev, shot, wait, log }) => {
+  await ready(); await ev(`br.begin({start:'ground',cycle:false,hour:12.5});document.getElementById('ui').style.display='none';0`); await wait(300);
+  const spots = await ev(`(()=>{const w=br.match.world,V=br.match.vehicles.filter(v=>v.kind!=='boat'),o=[];for(const kind of ['car','van','wreck']){let b=null;for(const p of w.props)if(p.kind===kind)for(const v of V){const d=Math.hypot(v.pos.x-p.x,v.pos.z-p.z);if(!b||d<b.d)b={kind,d,p:[p.x,p.y,p.z],yaw:p.yaw,v:[v.pos.x,v.pos.y,v.pos.z]}}o.push(b)}return o})()`);
+  for (const s of spots) { log(JSON.stringify(s)); const m = [(s.p[0] + s.v[0]) / 2, s.p[1] + 0.7, (s.p[2] + s.v[2]) / 2], near = s.d < 14, t = near ? m : [s.p[0], s.p[1] + 0.7, s.p[2]], R = near ? s.d / 2 + 5 : 5.5; for (const [n, a] of [['a', 0.7], ['b', 3.8]]) { const q = s.yaw + a; await ev(`br.look([${t[0] + Math.sin(q) * R},${t[1] + 1.8},${t[2] + Math.cos(q) * R}],${JSON.stringify(t)},55);0`); await wait(260); await shot(`${s.kind}-${n}`); }
+    const q = s.yaw + 0.7; for (const [n, d] of [['far', 130]]) { await ev(`br.look([${t[0] + Math.sin(q) * d},${t[1] + 110},${t[2] + Math.cos(q) * d}],${JSON.stringify(t)},6);0`); await wait(260); await shot(`${s.kind}-${n}`); } }
+  const c = await ev(`(()=>{const b=br.match.world.buildings.find(b=>b.type==='church'),q=b.boxes.filter(q=>q.surface==='metal'&&q.y>b.plot.y+8).sort((p,q)=>p.y-q.y)[0];return[q.x,q.y,q.z]})()`); await ev(`br.look([${c[0] + 1.3},${c[1] - 1.6},${c[2] + 0.9}],[${c[0]},${c[1]},${c[2]}],80);0`); await wait(300); await shot('bell');
+};

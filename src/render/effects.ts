@@ -17,11 +17,12 @@ declare const __DEV__: boolean;
 export function createEffects(stage: Stage, world: World): Layer {
   const puffs = new Puffs(stage, lump(0), MOST.puffs[2]), chips = new Chips(stage, rod(), MOST.chips[2], (x, y, z) => world.floor(x, y, z, 0.1)), marks = new Marks(stage), rings = new Rings(stage), shots = createShots(stage, puffs, chips), hits = createImpacts(stage, world, puffs, chips, marks, rings), clouds = createClouds(stage, puffs), circle = createCircle(stage);
   let told = false; const stats = { cost: 0, clear() { puffs.clear(); chips.clear(); marks.clear(); rings.clear(); } }; if (__DEV__) (window as unknown as { brFx: unknown }).brFx = stats;
+  const onVehicle = (f: Frame, x: number, y: number, z: number) => { for (const v of f.match.vehicles) if ((v.pos.x - x) ** 2 + (v.pos.z - z) ** 2 < 9 && Math.abs(v.pos.y + 0.8 - y) < 2) return true; return false; };
   const events = (f: Frame) => {
     hits.begin(); for (let i = 0; i < f.events.length; i++) {
       const e = f.events[i]; switch (e.k) {
         case 'shot': shots.event(e, f); break; case 'reload': shots.reload(e.who, f); break;
-        case 'impact': hits.bullet(e.x, e.y, e.z, e.nx, e.ny, e.nz, e.surface, f); break;
+        case 'impact': hits.bullet(e.x, e.y, e.z, e.nx, e.ny, e.nz, e.surface, f, 1, e.surface !== 'metal' || !onVehicle(f, e.x, e.y, e.z)); break;
         case 'hit': if (!(f.me && e.who === f.me.id && f.firstPerson)) hits.body(e.x, e.y, e.z, e.armour, e.broke, f); break;
         case 'melee': if (e.on === 'wall') { const p = f.match.pawns[e.who], dx = p.pos.x - e.x, dz = p.pos.z - e.z, l = Math.hypot(dx, dz) || 1; hits.bullet(e.x, e.y, e.z, dx / l, 0, dz / l, e.surface, f, 0.6); } break;
         case 'step': { const p = f.match.pawns[e.who]; if (p?.state === 'swim') hits.step(e.x, e.y, e.z, 'water', 0.5, f, 0, 0); else hits.step(e.x, e.y, e.z, e.surface, e.loud, f, p?.vel.x ?? 0, p?.vel.z ?? 0); break; }
@@ -29,7 +30,7 @@ export function createEffects(stage: Stage, world: World): Layer {
         case 'splash': hits.splash(e.x, Math.max(e.y, world.waterLevel(e.x, e.z)), e.z, 2.6); break;
         case 'boom': hits.blast(e.x, e.y, e.z, f); break; case 'smoke': clouds.burst(e.x, e.y, e.z); break;
         case 'door': marks.wipe(e.x, e.y + 1.1, e.z, 1.7); break;
-        case 'vehicle': /* a wreck explodes through 'boom' */ if (e.what === 'crash') hits.bullet(e.x, e.y + 0.5, e.z, 0, 1, 0, 'metal', f, 1 + e.power); break;
+        case 'vehicle': /* a wreck explodes through 'boom' */ if (e.what === 'crash') hits.bullet(e.x, e.y + 0.5, e.z, 0, 1, 0, 'metal', f, 1 + e.power, false); break;
       }
     }
   };

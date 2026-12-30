@@ -1,13 +1,18 @@
 // A fight, from the first look to the last shot: stand, dodge, close in, use cover and peek, back off to heal, hunt or let go.
 import { clamp, setV, v3, wrapAngle, type Vec3 } from '../shared/math.ts';
 import { WEAPON_INFO } from '../shared/items.ts';
+import type { Vehicle } from '../shared/types.ts';
 import { weaponOf } from '../sim/body.ts';
 import { armed } from './loot.ts';
 import type { Hands } from './hands.ts';
+import type { Mend } from './mend.ts';
 import type { Contact, Mind } from './mind.ts';
+import { behind } from './ride.ts';
+import { sees } from './senses.ts';
 type Tactic = 'stand' | 'dodge' | 'push' | 'cover' | 'watch' | 'hunt';
 const TRIES = 18;   // places looked at for cover
 export class Fight {
+  private mend: Mend; constructor(mend: Mend) { this.mend = mend; }
   tactic: Tactic = 'dodge'; private until = 0; private side = 1; private turnAt = 0; private with = -1; private rollAt = 0; private ranAt = -99; private runTill = 0; private goal: Vec3 = v3(); private wasHurt = -99; private slow = 0;
   // cover: the spot, the step out of it, whether standing up is enough, and where the enemy was when it was chosen
   private c: Vec3 = v3(); private p: Vec3 = v3(); private low = false; private have = false; private seeking = -1; private top = 0; private ex = 0; private ez = 0; private phase: 'run' | 'in' | 'out' = 'run'; private phaseTill = 0; private hp = 100; /** still short of things: rather looks for more than for a fight */ private poor = false;
@@ -28,6 +33,7 @@ export class Fight {
     if (now < this.runTill) { o.mood = 'run'; hands.rest(o); this.stand(o); o.legs.go(this.goal.x, this.goal.y, this.goal.z, 1); if (!o.legs.failed && !o.legs.step(true)) { o.yaw = Math.atan2(-o.gx, -o.gz); o.pitch = 0; o.sharp = true; if (gone > 2.5) this.runTill = 0; else return 1; } else { this.runTill = 0; o.legs.stop(); } this.until = 0; }
     if (this.seeking >= 0) this.seek(o, c); if (this.tactic === 'cover' && this.have) { this.coverStep(o, hands, c, d, gone); return 1; }
     if (!c.visible && gone > 0.8 && this.lost(o, hands, c, d, gone)) return 1;
+    if (this.tactic === 'push' && q.state === 'vehicle') this.tactic = 'dodge';   // nobody runs after a car
     if (this.tactic === 'push') { if (d < 4.5 || o.legs.failed) { this.tactic = 'dodge'; this.until = now + 1; o.legs.stop(); } else { this.stand(o); o.legs.go(c.x, c.y, c.z, 2); o.legs.step(d > hands.range(o) * 1.4 || !c.visible && d > 25); return 1; } }
     if (this.tactic === 'stand') { o.gait = 'still'; return 1; }
     this.stand(o); this.slip(o, c, d); return 1;
@@ -63,8 +69,8 @@ export class Fight {
   private seek(o: Mind, c: Contact) {
     const { me, m, r } = o, p = me.pos, w = m.world, e = setV(this.t, c.x, c.y + 1.55, c.z), a = this.t2; for (let n = 0; n < 2; n++) {
       if (this.seeking >= TRIES) { this.seeking = -1; if (this.top > 0) { this.have = true; this.tactic = 'cover'; this.phase = 'run'; this.phaseTill = o.now + 5; this.until = o.now + 9; o.legs.stop(); } return; } if (o.office.rays < 8) return;
-      const i = this.seeking++, q = i * 2.4 + r.range(-0.3, 0.3), u = i < 1 ? 0 : 1.5 + i * 0.62, x = p.x + Math.cos(q) * u, z = p.z + Math.sin(q) * u, y = w.floor(x, p.y, z, 0.9); if (Math.abs(y - p.y) > 1.3 || w.waterLevel(x, z) - y > 0.5) continue; o.office.rays -= 3;
-      if (w.clear(e, setV(a, x, y + 0.85, z))) continue; if (u && !w.clear(setV(o.a, p.x, p.y + 0.6, p.z), setV(o.b, x, y + 0.6, z))) continue; const low = w.clear(e, setV(a, x, y + 1.6, z)), dx = c.x - x, dz = c.z - z, l = Math.hypot(dx, dz) || 1; let best = low ? 1.2 : 0, px = x, pz = z;
+      const i = this.seeking++, q = i * 2.4 + r.range(-0.3, 0.3); let u = i < 1 ? 0 : 1.5 + i * 0.62, x = p.x + Math.cos(q) * u, z = p.z + Math.sin(q) * u; if (i === 1) { const v = shield(o); if (v) { behind(v, c.x, c.z, this.t2); x = this.t2.x; z = this.t2.z; u = Math.hypot(x - p.x, z - p.z); } } const y = w.floor(x, p.y, z, 0.9); if (Math.abs(y - p.y) > 1.3 || w.waterLevel(x, z) - y > 0.5) continue; o.office.rays -= 3;
+      if (sees(m, e, setV(a, x, y + 0.85, z))) continue; if (u && !w.clear(setV(o.a, p.x, p.y + 0.6, p.z), setV(o.b, x, y + 0.6, z))) continue; const low = sees(m, e, setV(a, x, y + 1.6, z)), dx = c.x - x, dz = c.z - z, l = Math.hypot(dx, dz) || 1; let best = low ? 1.2 : 0, px = x, pz = z;
       if (!low) for (const k of [1, -1]) { const X = x - dz / l * 1.3 * k, Z = z + dx / l * 1.3 * k; o.office.rays -= 2; if (Math.abs(w.floor(X, y, Z) - y) < 0.5 && w.clear(e, setV(a, X, y + 1.5, Z)) && w.clear(setV(o.a, x, y + 0.6, z), setV(o.b, X, y + 0.6, Z))) { best = 1; px = X; pz = Z; break; } }
       const v = (best + 0.35) / (3 + u) * (l < 6 ? 0.4 : 1); if (v > this.top) { this.top = v; setV(this.c, x, y, z); setV(this.p, px, y, pz); this.low = low; } }
   }
@@ -75,14 +81,14 @@ export class Fight {
     const w = weaponOf(me), crouch = this.low && this.phase === 'in';
     if (this.phase === 'in') {
       if (!c.visible) hands.rest(o); if (crouch && me.stance !== 'crouch') o.act({ k: 'stance', to: 'crouch' }); this.steer(o, this.c.x, this.c.z, 'walk'); if (c.visible && now > c.ready) return; if (me.busy.k === 'heal' || me.busy.k === 'reload') { this.phaseTill = Math.max(this.phaseTill, now + 0.25); this.until = Math.max(this.until, now + 4); return; }
-      if (gone > 0.3 && hands.heal(o, 78, gone > 1.5)) { this.phaseTill = now + 0.4; return; } if (w && w.mag < 0.5 * 20) hands.tend(o);
+      if (gone > 0.3 && me.health < 78 && this.mend.safe(o) && hands.heal(o, 78, gone > 1.5)) { this.phaseTill = now + 0.4; return; } if (w && w.mag < 0.5 * 20) hands.tend(o);
       if (now > this.phaseTill) { if (gone > 1.5 && gone < 7 && d < 32 && d > 9 && now - hands.lobbed > 9 && r.chance(s.throws) && hands.tryLob(o, 'frag', c.x, c.y, c.z)) return; hands.lobbed = Math.max(hands.lobbed, now - 6); this.phase = 'out'; this.phaseTill = now + r.range(1.3, 3.4); this.hp = me.health; } return;
     }
     this.stand(o); this.steer(o, this.p.x, this.p.z, 'walk'); if (now > this.phaseTill || me.health < this.hp - 24 || w && w.mag === 0) { if (gone > 4) { this.until = now; return; } this.phase = 'in'; this.phaseTill = now + r.range(0.5, 1.6); if (gone < 3) this.until = Math.max(this.until, now + 5); }
   }
   /** They are out of sight: heal, reload, wait for them, go and look, or forget it. */
   private lost(o: Mind, hands: Hands, c: Contact, d: number, gone: number): boolean {
-    const { me, r, s, now, n } = o; if (me.busy.k === 'heal' || gone > 1.2 && me.health < s.hurt + 20 && hands.heal(o, 78, gone > 2.5)) { o.mood = 'heal'; hands.rest(o); this.away(o, c); return true; } if (gone > 1 && me.busy.k === 'none') hands.tend(o);
+    const { me, r, s, now, n } = o; if (me.busy.k === 'heal' ? this.mend.step(o, hands, 78, true) : gone > 1.2 && me.health < s.hurt + 20 && this.mend.step(o, hands, 78, gone > 2.5)) { hands.rest(o); return true; } if (hands.lob) return true; if (gone > 1 && me.busy.k === 'none') hands.tend(o);
     if (this.tactic !== 'hunt' && this.tactic !== 'watch') { const go = (0.12 + n.bold * 0.6) * (d < 45 ? 1 : 0.3) * (me.health > 55 ? 1 : 0.35) * (this.poor ? 0.12 : 1); this.tactic = r.chance(go) ? 'hunt' : 'watch'; this.until = now + r.range(3, 4 + s.memory * 0.5) * (this.poor ? 0.6 : 1); o.legs.stop(); if (gone < 5 && d > 10 && d < 32 && now - hands.lobbed > 12 && r.chance(s.throws * 0.6)) { hands.lobbed = now - 4; if (hands.tryLob(o, 'frag', c.x, c.y, c.z)) return true; } }
     o.mood = this.tactic; if (now > this.until) { c.known = false; c.notice = 0.5; c.hit = -99; c.skip = now + 1; return false; }
     if (this.tactic === 'watch') { if (Math.abs(c.y - me.pos.y) > 2.2 && d < 9) { this.away(o, c); return true; }   // right above or below: not a place to stay
@@ -92,3 +98,5 @@ export class Fight {
   /** Keeps walking out of the line while the hands are busy. */
   private away(o: Mind, c: Contact) { const p = o.me.pos, d = Math.hypot(c.x - p.x, c.z - p.z) || 1; if (this.slip(o, c, d) && d < 30) { o.gx = o.gx * 0.5 - (c.x - p.x) / d * 0.6; o.gz = o.gz * 0.5 - (c.z - p.z) / d * 0.6; const x = p.x + o.gx, z = p.z + o.gz; if (Math.abs(o.m.world.floor(x, p.y, z) - p.y) > 0.8) o.gait = 'still'; } if (d > 30) o.gait = 'still'; }
 }
+/** A vehicle close enough to get behind, in one piece and standing still. */
+export function shield(o: Mind) { const p = o.me.pos; let best = null as Vehicle | null, d = 13; for (const v of o.m.vehicles) { if (v.kind === 'boat' || v.driver >= 0 || v.health < 20 || Math.abs(v.vel.x) + Math.abs(v.vel.z) > 1 || Math.abs(v.pos.y - p.y) > 2) continue; const q = Math.hypot(v.pos.x - p.x, v.pos.z - p.z); if (q < d) { d = q; best = v; } } return best; }

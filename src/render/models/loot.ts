@@ -1,10 +1,10 @@
 // Small models of everything that can lie on the ground, each standing or lying on y = 0 around its own middle, and the crates.
 import * as THREE from 'three';
 import { Shape, slot, type P2 } from './shapes.ts';
-import { attachmentGeo, weaponPlain } from './weapons.ts';
-import { pieceGeo } from './people.ts';
+import { attachmentFar, attachmentGeo, weaponFar, weaponPlain } from './weapons.ts';
+import { lean, pieceGeo, post } from './people.ts';
 import { SLOT, SLOTS } from './units.ts';
-import { AMMO, ATTACHMENTS, GEAR, HEALS, THROWABLES, WEAPONS, type ItemId } from '../../shared/items.ts';
+import { AMMO, ATTACHMENTS, GEAR, HEALS, THROWABLES, WEAPONS, type AttachmentId, type ItemId, type WeaponId } from '../../shared/items.ts';
 import { PAL } from '../look/style.js';
 
 const INK = '#2e2b2b', ST = '#9d988d', BR = '#c79a4a', W = '#f3e8d0', OL = '#66754b', OD = '#4c5839', RED = '#c8432e', LID = '#d8cdb0';
@@ -29,12 +29,39 @@ const MAKE: Record<string, (k: Shape) => void> = {
   frag: k => { k.ball(0.042, 0.05, 0.042, 0, 0.05, 0, OL, 9); for (const y of [0.032, 0.052, 0.07]) k.turn([[0.0405, y - 0.004], [0.0435, y], [0.0405, y + 0.004]], OD, 0, 0, 9, 'y'); k.drum(0.016, 0.024, 0, 0.108, 0, ST, 'y', 8).slab([[-0.01, 0.122], [0.014, 0.12], [0.05, 0.1], [0.054, 0.045], [0.046, 0.045], [0.043, 0.094], [0.01, 0.108]], 0.012, ST); k.tube(0.017, 0.012, -0.002, 0.002, 0, 0, ST, 10); const g = k.l.pop()!; g.rotateY(Math.PI / 2).translate(0, 0.112, -0.028); k.l.push(g); },
   smoke: k => { k.drum(0.032, 0.125, 0, 0.0625, 0, '#8d989b', 'y', 12).turn([[0.0325, 0.05], [0.0325, 0.085]], W, 0, 0, 12, 'y').turn([[0.0328, 0.1], [0.0328, 0.112]], PAL.orange, 0, 0, 12, 'y').drum(0.034, 0.006, 0, 0.003, 0, '#5d6668', 'y', 12).drum(0.034, 0.006, 0, 0.123, 0, '#5d6668', 'y', 12).drum(0.014, 0.022, 0, 0.137, 0, ST, 'y', 8).slab([[-0.01, 0.15], [0.014, 0.148], [0.042, 0.13], [0.044, 0.07], [0.037, 0.07], [0.035, 0.124], [0.01, 0.136]], 0.012, ST); },
 };
-/** hi is only used in first person; on the ground everything takes its plain form */
-export function itemGeo(id: ItemId, hi = false): THREE.BufferGeometry {
-  if ((WEAPONS as readonly string[]).includes(id)) { const g = weaponPlain(id as any); g.computeBoundingBox(); const b = g.boundingBox!, z = (b.min.z + b.max.z) / 2; return settle(g.translate(0, -0.03, -z).rotateZ(Math.PI / 2)); } // on its side, sights to the left
-  if ((ATTACHMENTS as readonly string[]).includes(id)) { const g = attachmentGeo(id as any, true).clone().scale(1.5, 1.5, 1.5); if (id === 'extmag') g.rotateZ(Math.PI / 2); return settle(g); }
-  if ((GEAR as readonly string[]).includes(id)) { const g = pieceGeo(id as any, gearFill(+id.slice(-1) - 1)); if (id.startsWith('pack')) g.rotateX(-0.12); return settle(g); }
-  const k = new Shape(hi || true); MAKE[id](k); return k.finish();
+// ---- from further away than about 14 m: the same outline, size and colours from few faces
+/** a round thing from the bottom to the top: [radius, y], and the colour of each band */
+const round = (k: Shape, n: number, st: P2[], c: string[]) => lean(k, st.map(([r, y]) => Array.from({ length: n }, (_, j) => { const t = (j + 0.5) / n * Math.PI * 2; return [Math.sin(t) * r, y, Math.cos(t) * r]; })), i => c[i]);
+const boxFar = (k: Shape, c: string, d: string, h: number, tip = BR) => { k.box(0.202, 0.1, 0.132, 0, 0.05, 0, c).box(0.206, 0.024, 0.137, 0, 0.111, 0, d).box(0.208, 0.03, 0.074, 0, 0.055, 0, W); for (const x of [-0.05, 0, 0.05]) k.box(0.021, h, 0.02, x, h / 2, 0.0755, tip); };
+const MAKE_FAR: Record<string, (k: Shape) => void> = {
+  light: k => boxFar(k, '#dba034', '#b57f22', 0.055), medium: k => boxFar(k, '#6f8f4f', '#4f6a38', 0.082), heavy: k => boxFar(k, '#4f7f8f', '#355c6a', 0.108), shell: k => boxFar(k, '#c8432e', '#963020', 0.065, '#d9573f'),
+  bandage: k => { k.put(0, 0.055, 0, 0, 0.5, 0, () => { k.drum(0.055, 0.085, 0, 0, 0, W, 'x', 8).box(0.085, 0.006, 0.09, 0, -0.052, 0.05, W).box(0.026, 0.01, 0.03, 0, 0.051, 0, RED); }); },
+  medkit: k => { k.box(0.315, 0.17, 0.226, 0, 0.085, 0, RED).box(0.126, 0.006, 0.042, 0, 0.1715, 0, W).box(0.042, 0.007, 0.13, 0, 0.1715, 0, W).box(0.11, 0.034, 0.016, 0, 0.185, 0, INK).box(0.06, 0.055, 0.008, 0, 0.055, 0.115, W); },
+  drink: k => round(k, 6, [[0.032, 0], [0.034, 0.03], [0.034, 0.05], [0.034, 0.078], [0.034, 0.112], [0.027, 0.128]], ['#2f8f8a', '#2f8f8a', PAL.mustard, '#2f8f8a', ST]),
+  syringe: k => { k.put(0, 0.03, 0, 0, 0.4, 0, () => { k.put(0, 0, 0, Math.PI / 2, 0, 0, () => { round(k, 5, [[0.009, -0.103], [0.0165, -0.073], [0.021, -0.02], [0.021, 0.031], [0.0235, 0.07], [0.0235, 0.095], [0.0145, 0.119]], ['#e88a35', '#dba034', W, '#dba034', INK, RED]); }); }); },
+  frag: k => { round(k, 5, [[0.022, 0.001], [0.044, 0.035], [0.044, 0.068], [0.0165, 0.098], [0.0165, 0.121]], [OL, OD, OL, ST]); k.box(0.012, 0.062, 0.011, 0, 0.076, 0.046, ST).box(0.012, 0.012, 0.055, 0, 0.112, 0.022, ST); },
+  smoke: k => { round(k, 6, [[0.034, 0], [0.034, 0.05], [0.034, 0.085], [0.034, 0.126]], ['#8d989b', W, '#8d989b']); k.box(0.026, 0.026, 0.026, 0, 0.137, 0, ST).box(0.012, 0.078, 0.016, 0, 0.108, 0.0345, ST); },
+};
+const ge = slot(SLOT.gear), gd = slot(SLOT.gearD), sh = slot(SLOT.shell), sd = slot(SLOT.shellD), tr = slot(SLOT.trim);
+/** gear, in the place it has on a person, like the pieces of people.ts */
+const GEAR_FAR: Record<string, (k: Shape) => void> = (() => {
+  const vest = (k: Shape, l: number) => { const [w, d, y] = [[0.196, 0.138, 0.08], [0.222, 0.165, 0.03], [0.234, 0.175, -0.03]][l]; post(k, [[0.392, w, d * 0.96, 0.002], [y, w * 0.93, d * 0.93]], (_i, _j, _x, _y, z) => Math.abs(z) > 0.07 ? ge : l > 1 ? INK : '#3b3a36', 10); k.two((s: number) => { k.box(0.055, 0.056, [0.2, 0.225, 0.245][l], s * 0.107, 0.413, 0.004, gd); }); if (l) k.box(0.26, 0.12, 0.09, 0, 0.1, l > 1 ? -0.167 : -0.155, gd); };
+  const helmet = (k: Shape, low: number, g: number) => { if (low > 0.06) k.box(0.146, 0.011, 0.014, 0, 0.0385, -0.058, '#3b3a36').two((s: number) => { k.slab([[-0.032, 0.21], [0.02, 0.21], [-0.052, 0.034], [-0.066, 0.034]], 0.01, '#3b3a36', { x: s * 0.068 }); }); g += 0.007; post(k, [[0.297 + g, 0.034 + g * 0.6, 0.044 + g * 0.6, 0.004], [0.25 + g * 0.6, 0.077 + g, 0.098 + g, 0.003], [0.205, 0.085 + g, 0.107 + g, 0.003], [low, 0.083 + g, 0.106 + g, 0.005]], i => i ? sh : sd, 6); };
+  const bag = (k: Shape, w: number, h: number, y: number, d: number) => { const t = y + h / 2 + 0.004, z = 0.134 + d; k.box(w, h, d, 0, y, 0.13 + d / 2, ge); lean(k, [0.129, z].map(v => [[-w * 0.44, t, v], [w * 0.44, t, v], [0, y + h * 0.02, v]]), () => gd, false); /* the lid */ }, straps = (k: Shape, c: string) => k.two((s: number) => { k.slab([[0.16, 0.412], [0.06, 0.458], [-0.14, 0.434], [-0.116, 0.41], [0.16, 0.385]], 0.026, c, { x: s * 0.12 }).box(0.022, 0.024, 0.31, s * 0.145, 0.115, 0, c, 0, -s * 0.13); k.put(s * 0.12, 0.42, 0, 0, 0, s * 0.107, () => { k.slab([[-0.143, 0.012], [-0.168, -0.32], [-0.142, -0.32], [-0.116, 0.004]], 0.024, c); }); });
+  return {
+    vest1: k => vest(k, 0), vest2: k => vest(k, 1), vest3: k => { vest(k, 2); post(k, [[0.535, 0.113, 0.113, 0.012], [0.38, 0.146, 0.134, 0.006]], gd, 6); k.box(0.17, 0.15, 0.03, 0, -0.105, -0.145, gd, 0.08); },
+    helmet1: k => helmet(k, 0.186, 0.023), helmet2: k => { helmet(k, 0.13, 0.036); }, helmet3: k => { helmet(k, 0.036, 0.048); k.box(0.055, 0.02, 0.24, 0, 0.343, 0.004, sd); },
+    pack1: k => { bag(k, 0.25, 0.32, 0.25, 0.12); k.box(0.17, 0.165, 0.035, 0, 0.18, 0.258, gd); straps(k, gd); }, pack2: k => { bag(k, 0.31, 0.44, 0.23, 0.17); k.box(0.33, 0.1, 0.1, 0, 0.49, 0.2, tr).box(0.394, 0.16, 0.1, 0, 0.14, 0.21, gd).box(0.2, 0.19, 0.05, 0, 0.13, 0.31, gd); straps(k, '#3b3a36'); },
+    pack3: k => { bag(k, 0.36, 0.55, 0.2, 0.21); k.box(0.4, 0.11, 0.11, 0, -0.1, 0.23, tr).box(0.465, 0.21, 0.13, 0, 0.11, 0.22, gd).box(0.24, 0.21, 0.07, 0, 0.1, 0.355, gd).box(0.3, 0.13, 0.17, 0, 0.51, 0.22, gd).box(0.012, 0.4, 0.012, 0.16, 0.58, 0.285, INK); straps(k, INK); },
+  };
+})();
+/** An item as it lies on the ground: middle at the origin, standing on y = 0. far: the simple version for further away, in exactly the same place */
+export function itemGeo(id: ItemId, far = false): THREE.BufferGeometry {
+  const lie = (full: THREE.BufferGeometry, simple: () => THREE.BufferGeometry, turn: (g: THREE.BufferGeometry) => THREE.BufferGeometry) => { const g = turn(full); g.computeBoundingBox(); const b = g.boundingBox!; return (far ? turn(simple()) : g).translate(-(b.min.x + b.max.x) / 2, -b.min.y, -(b.min.z + b.max.z) / 2); };
+  if ((WEAPONS as readonly string[]).includes(id)) return lie(weaponPlain(id as WeaponId), () => weaponFar(id as WeaponId), g => g.rotateZ(Math.PI / 2)); // on its side, sights to the left
+  if ((ATTACHMENTS as readonly string[]).includes(id)) return lie(attachmentGeo(id as AttachmentId, true).clone(), () => attachmentFar(id as AttachmentId), g => { g.scale(1.5, 1.5, 1.5); return id === 'extmag' ? g.rotateZ(Math.PI / 2) : g; });
+  if ((GEAR as readonly string[]).includes(id)) { const fill = gearFill(+id.slice(-1) - 1); return lie(pieceGeo(id as any, fill), () => { const k = new Shape(false); GEAR_FAR[id](k); return k.finish(false, fill); }, g => id.startsWith('pack') ? g.rotateX(-0.12) : g); }
+  const k = new Shape(!far); (far ? MAKE_FAR : MAKE)[id](k); return k.finish();
 }
 export const EVERY_ITEM: readonly ItemId[] = [...WEAPONS, ...AMMO, ...ATTACHMENTS, ...GEAR, ...HEALS, ...THROWABLES];
 

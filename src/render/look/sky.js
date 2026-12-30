@@ -45,6 +45,6 @@ export class SkyView {
   update(t, focus, eye) {
     this.apply(); this.sky.position.copy(eye); this.stars.material.uniforms.t.value = t; const T = this.sun.target.position, step = this.reach * 2 / this.shadowPx;
     sx.set(1, 0, 0).cross(this.dir).normalize(); sy.crossVectors(this.dir, sx); const a = Math.round(focus.dot(sx) / step) * step, b = Math.round(focus.dot(sy) / step) * step;
-    T.copy(sx).multiplyScalar(a).addScaledVector(sy, b).addScaledVector(this.dir, focus.dot(this.dir)); this.sun.position.copy(T).addScaledVector(this.dir, 210); this.sun.castShadow = this.light.k > 0.03;
+    T.copy(sx).multiplyScalar(a).addScaledVector(sy, b).addScaledVector(this.dir, focus.dot(this.dir)); this.sun.position.copy(T).addScaledVector(this.dir, 210);
   }
 }

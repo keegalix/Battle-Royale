@@ -16,12 +16,12 @@ tintable(TINT);
 const WHITE = [1, 1, 1] as const;
 export class Batch {
   readonly mesh: THREE.BatchedMesh; readonly max: number; n = 0;
-  private id = new Map<string, number>(); private start: number[] = []; private count: number[] = []; private b: any; private mat: Float32Array; private tint: Float32Array; private last = -1;
+  private id = new Map<string, number>(); private start: number[] = []; private count: number[] = []; private b: any; private mat: Float32Array; private tint: Float32Array; private last = -1; private ind: ArrayLike<number> & { [i: number]: number };
   constructor(geos: [string, THREE.BufferGeometry][], max: number, material: THREE.Material = TINT) {
     let v = 0; for (const g of geos) v += g[1].getAttribute('position').count; const b = this.b = this.mesh = new THREE.BatchedMesh(max, v, 1, material) as any; this.max = max;
     for (const [name, g] of geos) { this.id.set(name, this.start.length); const i = b.addGeometry(g), r = b._geometryInfo[i]; this.start.push(r.start ?? r.vertexStart); this.count.push(r.count ?? r.vertexCount); }
     b.addInstance(0); b.setColorAt(0, new THREE.Color(1, 1, 1)); b.frustumCulled = false; b.perObjectFrustumCulled = false; b.sortObjects = false; b.onBeforeRender = () => {}; b.onBeforeShadow = () => {};
-    this.mat = b._matricesTexture.image.data; this.tint = b._colorsTexture.image.data; const ind = b._indirectTexture.image.data; for (let i = 0; i < max; i++) ind[i] = i; b._indirectTexture.needsUpdate = true; b._multiDrawCount = 0; b.visible = false;
+    this.mat = b._matricesTexture.image.data; this.tint = b._colorsTexture.image.data; const ind = this.ind = b._indirectTexture.image.data; for (let i = 0; i < max; i++) ind[i] = i; b._indirectTexture.needsUpdate = true; b._multiDrawCount = 0; b.visible = false;
   }
   key(name: string) { const i = this.id.get(name); if (i === undefined) throw new Error('no model called ' + name); return i; }
   has(name: string) { return this.id.has(name); }
@@ -31,5 +31,10 @@ export class Batch {
     const i = this.n; if (i >= this.max) return false; this.n++; const M = this.mat, o = i * 16; for (let k = 0; k < 16; k++) M[o + k] = m[k]; const T = this.tint, t = i * 4; T[t] = c[0]; T[t + 1] = c[1]; T[t + 2] = c[2]; T[t + 3] = fresh;
     this.b._multiDrawStarts[i] = this.start[key]; this.b._multiDrawCounts[i] = this.count[key]; return true;
   }
+  /** instead of all that was put, draws some of it for this picture: pick(), show() for each, shown(). Places and colours stay as they were put */
+  pick() { this.b._multiDrawCount = 0; }
+  /** i: the how manieth that was put. key: which model it takes this time */
+  show(i: number, key: number) { const b = this.b, k = b._multiDrawCount++; b._multiDrawStarts[k] = this.start[key]; b._multiDrawCounts[k] = this.count[key]; this.ind[k] = i; }
+  shown() { const b = this.b; b.visible = b._multiDrawCount > 0; if (b.visible) b._indirectTexture.needsUpdate = true; }
   end() { const b = this.b, n = this.n; b._multiDrawCount = n; b.visible = n > 0; if (!n && !this.last) return; this.last = n; b._matricesTexture.needsUpdate = true; b._colorsTexture.needsUpdate = true; }
 }

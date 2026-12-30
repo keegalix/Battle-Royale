@@ -17,7 +17,7 @@ export class Circle {
   check(o: Mind, wants: number) {
     const { m, me } = o, c = m.zone, p = me.pos; this.urgent = false; if (c.phase === 'idle') { this.spare = 1e9; this.going = false; return; }
     if (this.stage !== c.stage || (c.phase === 'done') !== (this.phase === 'done')) { this.stage = c.stage; this.pick(o); } this.phase = c.phase;
-    const t = timeAt(m, p.x, p.z), late = c.stage >= 4 || c.nr < 40, margin = late ? lerp(9, 2, o.n.bold) : lerp(PACE.margin[0], PACE.margin[1], o.n.bold); if (t >= 1e8) { this.spare = 1e9; this.going = false; return; }
+    const t = timeAt(m, p.x, p.z), late = c.stage >= 4 || c.nr < 40, margin = late ? lerp(9, 2, o.n.bold) : lerp(PACE.margin[0], PACE.margin[1], o.n.bold); if (t >= 1e8) { this.spare = 1e9; if (c.phase === 'done' || dist2(p.x, p.z, c.nx, c.nz) < c.nr - Math.min(8, c.nr * 0.15)) this.going = false; return; }   // on the way: properly inside, not just over the line
     const d = Math.max(0, dist2(p.x, p.z, c.nx, c.nz) - c.nr * 0.92) + 4; // the first circles hurt little: someone with nothing in hand finishes looking first, as long as health allows
     const bear = c.stage === 0 ? PACE.bear[0] : c.stage === 1 ? PACE.bear[1] : 0; this.spare = t - runTime(d) - margin + bear * wants * clamp((me.health - 40) / 50, 0, 1);
     if (this.spare < 0) this.going = true; else if (this.spare > 18) this.going = false; this.urgent = c.stage < 2 ? t <= 0 && me.health < 60 || this.spare < -40 : t < 6 || this.spare < -margin * 0.6;

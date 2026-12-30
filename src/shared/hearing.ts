@@ -4,7 +4,7 @@ import type { SimEvent } from './types.ts';
 export type NoiseKind = 'shot' | 'blast' | 'crash' | 'step' | 'door' | 'other';
 /** Metres at which a shot is only just heard, by class of weapon, and times this with a suppressor. */
 export const SHOT_RANGE: Record<string, number> = { pistol: 280, smg: 320, shotgun: 380, rifle: 450, marksman: 520, sniper: 650 }, SUPPRESSED = 0.16;
-export const RANGE = { boom: 700, crash: 180, wreck: 500, step: 45, door: 22, melee: 22, bounce: 16, smoke: 45, splash: 35, land: 22, roll: 16, reload: 14, vault: 14, supply: 300 } as const;
+export const RANGE = { boom: 700, crash: 180, wreck: 500, step: 45, door: 22, melee: 22, bounce: 16, smoke: 45, splash: 35, land: 22, roll: 16, reload: 14, vault: 14, supply: 300, engine: 190 } as const;
 /** sounds that are a danger in themselves: these turn the ring red */
 export const LOUD: Record<NoiseKind, boolean> = { shot: true, blast: true, crash: true, step: false, door: false, other: false };
 export interface Noise { kind: NoiseKind; /** metres */ range: number; /** who made it, or -1 */ who: number; x: number; y: number; z: number }

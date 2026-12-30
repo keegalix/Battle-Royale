@@ -81,9 +81,10 @@ function torso(r: Rig, p: Pawn, w: Around, o: Float32Array, hipYaw: number, lean
   const hit = p.busy.k === 'melee' ? clamp(w.busy / p.busy.total, 0, 1) : 0; if (hit > 0) { const back = bump(0, 0.18, 0.2, 0.33, hit), on = bump(0.18, 0.34, 0.42, 1, hit); o[T.chest + 1] += on * 0.75 - back * 0.4; o[T.chest] -= on * 0.2; o[T.hip + 2] -= on * 0.07; o[T.hip + 1] -= on * 0.03; }
   set3(o, T.head, P * 0.9 - (r.aimed > 0.5 ? 0.04 : 0), w.far ? 0 : r.low * 0.12 * Math.sin(w.t * 0.37 + r.row * 1.7) * (1 - run), -0.17 * r.aimed * (long ? 1 : 0.2));
   o[T.chest] -= r.fz; o[T.chest + 2] += r.fx; o[T.head] -= r.fz * 1.4; o[T.head + 2] += r.fx * 1.4; set3(o, T.look, P, 0, 0);
-  // arms swing against the legs
-  const sw = Math.sin(r.phase * 2 * Math.PI) * r.swing, k = run, amp = 0.15 + 0.17 * k, wide = 0.265 - 0.03 * k, up = c * 0.16, on = c * 0.2; set3(o, T.haR, wide - 0.05 * k * Math.max(0, -sw), -0.565 + up + 0.2 * k + Math.abs(sw) * 0.05 + Math.max(0, -sw) * 0.17 * k, sw * amp - 0.1 * k - 0.03 - on); set3(o, T.haL, -wide + 0.05 * k * Math.max(0, sw), -0.565 + up + 0.2 * k + Math.abs(sw) * 0.05 + Math.max(0, sw) * 0.17 * k, -sw * amp - 0.1 * k - 0.03 - on);
-  set3(o, T.elR, 0.42, -0.35, 1); set3(o, T.elL, -0.42, -0.35, 1); o[T.wR] = o[T.wL] = 0; hands(r, p, w, o, long, run, sw);
+  // arms swing against the legs, a little behind them: loose and long at a walk, folded and close to the body at a run, the hand coming up and inwards in front and brushing past the hip behind
+  const sw = Math.sin(r.phase * 2 * Math.PI) * r.swing, k = run, late = Math.sin(r.phase * 2 * Math.PI - 0.35) * r.swing, up = c * 0.16, on = c * 0.2, out = lerp(0.36, 0.15, r.swing), bulk = p.inv.vest ? +p.inv.vest.id[4] / 3 : 0 /* room for the plates of a thick vest */;
+  for (let i = 0; i < 2; i++) { const q = i ? -1 : 1, f = 0.5 - 0.5 * q * late /* 0 right back, 1 right in front */, x = lerp(lerp(0.25, 0.232, r.swing) - 0.03 * r.swing * f, lerp(0.25, 0.135, f), k) + 0.05 * bulk * k * f, y = lerp(-0.575 + 0.05 * f * f * r.swing, lerp(-0.4, -0.2, f), k), z = lerp(lerp(0.13, -0.21, f), lerp(0.13, -0.35, f), k) - 0.07 * bulk * k * f; set3(o, i ? T.haL : T.haR, q * x, y + up, z - on); set3(o, i ? T.elL : T.elR, q * out, -0.35, 1); }
+  o[T.wR] = o[T.wL] = 0; hands(r, p, w, o, long, run, sw);
 }
 
 /** the weapon and whatever the hands are busy with. Places are measured from the base of the neck */
@@ -138,7 +139,7 @@ function swimming(r: Rig, p: Pawn, w: Around, o: Float32Array) {
 function seated(r: Rig, p: Pawn, w: Around, o: Float32Array, plane: boolean) {
   const n = w.t * 0.6 + r.row * 2.1, j = Math.sin(w.t * 11 + r.row) * 0.004, look = plane ? (w.jumpOpen ? (r.row % 2 ? -0.9 : 0.9) : Math.sin(n * 0.8) * 0.5) : clamp(wrapAngle(w.yaw - w.seatYaw), -1.3, 1.3); set3(o, T.hip, 0, j, 0); set3(o, T.hipR, plane ? 0 : 0.2, 0, 0); set3(o, T.chest, plane ? -0.1 + Math.sin(n) * 0.03 : -0.02, 0, Math.sin(n * 0.7) * 0.02); set3(o, T.head, plane ? -0.05 + Math.sin(n * 1.3) * 0.1 : clamp(w.pitch, -0.5, 0.4), look, 0); o[T.wR] = o[T.wL] = 0;
   for (let i = 0; i < 2; i++) { const q = i ? -1 : 1; if (plane) { set5(o, i ? T.ftL : T.ftR, q * 0.13, -0.37, i ? -0.4 : -0.44, 0, q * -0.12); set3(o, i ? T.haL : T.haR, q * 0.13, -0.43, -0.32); set3(o, i ? T.elL : T.elR, q * 0.7, -0.4, 0.6); }
-    else { set5(o, i ? T.ftL : T.ftR, q * 0.13, -0.27, i ? -0.62 : -0.66, i ? 0.45 : 0.5 - Math.max(0, p.intent.mz) * 0.25, i ? 0.1 : 0); const a = w.steer * 1.6 + (i ? Math.PI - 0.25 : 0.25); set3(o, i ? T.haL : T.haR, w.wheelX + Math.cos(a) * w.wheelR, w.wheelY + Math.sin(a) * w.wheelR * 0.92, w.wheelZ - Math.sin(a) * w.wheelR * 0.38); set3(o, i ? T.elL : T.elR, q * 0.8, -1, 0.2); } set3(o, i ? T.knL : T.knR, q * 0.25, 1, -0.4); }
+    else { set5(o, i ? T.ftL : T.ftR, q * 0.13, -0.27, i ? -0.62 : -0.66, i ? 0.45 : 0.5 - Math.max(0, p.intent.mz) * 0.25, i ? 0.1 : 0); const a = -w.steer * 1.6 + (i ? Math.PI - 0.25 : 0.25); set3(o, i ? T.haL : T.haR, w.wheelX + Math.cos(a) * w.wheelR, w.wheelY + Math.sin(a) * w.wheelR * 0.92, w.wheelZ - Math.sin(a) * w.wheelR * 0.38); set3(o, i ? T.elL : T.elR, q * 0.8, -1, 0.2); } set3(o, i ? T.knL : T.knR, q * 0.25, 1, -0.4); }
 }
 /** knees give way, then over: the way they were running, or away from the shot */
 function fallen(r: Rig, o: Float32Array, stage: number) {

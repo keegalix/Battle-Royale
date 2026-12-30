@@ -22,7 +22,7 @@ const FRAG = `uniform sampler2D map; uniform vec3 amb, haze, light, glint; unifo
     float tilt = n.x * light.x + n.z * light.z; c *= 1. + clamp(tilt * 3.2, -.22, .3) * (1. - .6 * night);
     float wide = n2(w.xz * .012 + t * .01); c *= .93 + .14 * smoothstep(.35, .65, wide);
     float grazing = pow(1. - max(dot(v, vec3(0., 1., 0.)), 0.), 4.); c = mix(c * amb, haze, grazing * .5);
-    float spark = pow(max(dot(reflect(-v, n), light), 0.), 70.); c += glint * step(.35, spark) * .4 * (1. - smoothstep(200., 900., dist));
+    float spark = pow(max(dot(reflect(-v, n), light), 0.), 70.); c += glint * smoothstep(.12, .95, spark * (.45 + .9 * n2(w.xz * .55 + vec2(t * .5, -t * .35)))) * .5 * (1. - smoothstep(200., 900., dist));
     float ripple = n2(w.xz * .22 + vec2(t * .12, -t * .09)), lap = 1.1 + .55 * sin(t * .9 + ripple * 5.) + ripple * 1.1, foam = 1. - smoothstep(lap - .12, lap + .12, shore);
     float line = 4.6 + 1.1 * sin(t * .6 + ripple * 6.) + ripple * 2.; foam = max(foam, .5 * (1. - smoothstep(.1, .3 + .1 * ripple, abs(shore - line))) * step(.42, n2(w.xz * .09 - t * .05)) * step(shore, 9.));
     c = mix(c, vec3(.93, .87, .75) * amb, foam * .92); float a = mix(.62, .97, smoothstep(0., 2.4, depth)); a = max(a, foam);

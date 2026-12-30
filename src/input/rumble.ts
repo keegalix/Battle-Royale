@@ -1,6 +1,6 @@
 // What the controller feels like: shots by weapon, hits, blasts, landings, crashes.
 import type { WeaponId } from '../shared/items.ts';
-import type { MatchState, Pawn, SimEvent } from '../shared/types.ts';
+import type { MatchState, Pawn, SimEvent, Surface } from '../shared/types.ts';
 import type { GameInput } from '../shared/view.ts';
 /** strong motor, weak motor, milliseconds */
 export const KICK: Record<WeaponId, readonly [number, number, number]> = {
@@ -21,8 +21,16 @@ export function feel(events: readonly SimEvent[], m: MatchState, me: Pawn | null
       case 'chute': if (e.who === id) input.rumble(0.7, 0.4, 260); break;
       case 'exitPlane': if (e.who === id) input.rumble(0.4, 0.6, 350); break;
       case 'dry': if (e.who === id) input.rumble(0, 0.2, 30); break;
-      case 'vehicle': if (e.who === id && (e.what === 'crash' || e.what === 'wreck')) { const p = e.what === 'wreck' ? 1 : Math.min(1, 0.25 + e.power / 20); input.rumble(p, p * 0.6, 120 + 200 * p); } break;
+      case 'vehicle': if (e.who === id && (e.what === 'crash' || e.what === 'wreck')) { const p = e.what === 'wreck' ? 1 : Math.min(1, 0.25 + e.power * 0.75); input.rumble(p, p * 0.6, 120 + 200 * p); } break;
       case 'out': if (e.who === id) input.rumble(1, 1, 500); else if (e.by === id) input.rumble(0.15, 0.6, 140); break;
       default: }
-  } void m;
+  }
+  // driving: tyres that slide and rough ground, felt as a faint hum. Short pieces, each renewed only while it lasts, so it is gone within a tenth of a second
+  const v = me.state === 'vehicle' ? m.vehicles[me.vehicle] : undefined; if (!v || v.kind === 'boat' || v.health <= 0) { hum = -1; return; } if (m.time < hum && hum - m.time < 0.1) return;
+  const pace = Math.abs(v.speed), ground = pace > 2 && v.comp.some(c => c > 0) ? ROUGH[m.world.surface(v.pos.x, v.pos.z)] ?? 0 : 0, slide = v.skid > 0.25 ? 0.24 * Math.min(1, v.skid) * Math.min(1, pace / 6) : 0, weak = Math.max(slide, ground * Math.min(1, pace / 16));
+  if (weak > 0.02) { input.rumble(slide * 0.3, weak, 90); hum = m.time + 0.075; }
 }
+/** weak motor at full speed */
+const ROUGH: Partial<Record<Surface, number>> = { grass: 0.1, dirt: 0.08, sand: 0.07, rock: 0.14 };
+/** match time at which the next piece of the hum is due */
+let hum = -1;

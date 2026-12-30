@@ -1,0 +1,5 @@
+// Empty hands from behind and in front, with and without a vest and pack. --out verification/motion-arms
+import { film, flat, start } from './motion-lib.mjs';
+export default async api => { await start(api); await flat(api); const go = k => `at(flat[0], flat[1], flat[2], 0.6, -0.05); arm(null); br.me.stance = 'stand'; Object.assign(br.me.inv, ${k ? `{ vest: { id: 'vest3', count: 1, hp: 100 }, helmet: { id: 'helmet2', count: 1, hp: 100 }, pack: 'pack1' }` : '{ vest: null, helmet: null, pack: null }'})`;
+  const row = (n, k, view, sprint, mz = 1) => [n, { before: go(k), view, moves: [[0, `i.mz = ${mz}; i.sprint = ${sprint}`]], from: 1, every: 0.06 }], B = [0.5, 1.5, 3.6], F = [0.8, 1.2, -3.6];
+  await film(api, 'arms', [row('run, behind', 0, B, false), row('run, vest, behind', 1, B, false), row('sprint, behind', 0, B, true), row('sprint, vest, front', 1, F, true), row('slow walk, behind', 0, B, false, 0.4), row('slow walk, vest, front', 1, F, false, 0.4)]); api.ok(!api.errors.length, 'no errors ' + api.errors.slice(0, 2)); };

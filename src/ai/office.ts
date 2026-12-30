@@ -2,8 +2,9 @@
 import { HALF } from '../shared/constants.ts';
 import { noiseOf, type Noise } from '../shared/hearing.ts';
 import type { Vec3 } from '../shared/math.ts';
-import type { Door, LootSpot, MatchState, PathJob, World } from '../shared/types.ts';
-import { BUDGET } from './difficulty.ts';
+import type { Door, LootSpot, MatchState, PathJob, TravelMode, World } from '../shared/types.ts';
+import { BUDGET, CRATE, ENGINE } from './difficulty.ts';
+import { netOf, type Net } from './roads.ts';
 
 /** Somewhere to look for things: a building, or a few spots in the open close together. */
 export interface Area { id: number; building: number; x: number; y: number; z: number; spots: LootSpot[]; place: number; /** in front of its doors */ doors: Vec3[]; /** 1 city .. 0 countryside */ town: number }
@@ -19,19 +20,26 @@ function loreOf(w: World): Lore {
   const lore = { areas, doors, ofBuilding }; lores.set(w, lore); return lore;
 }
 /** Someone waiting for a route. */
-export interface Asker { from: Vec3; to: Vec3; got(path: Vec3[] | null): void }
+export interface Asker { from: Vec3; to: Vec3; mode?: TravelMode; got(path: Vec3[] | null): void }
 export interface Order { who: Asker; job: PathJob | null; off: boolean }
 
 export class Office {
-  lore: Lore; rays = 0; /** the houses people mean to land at: shared out before the match so that the island fills evenly. Nobody can look this up later */ readonly bound: Area[] = []; /** what could be heard in the last step */ noises: Noise[] = []; noisy = 0; private tick = -1; private queue: Order[] = []; private world: World;
-  constructor(m: MatchState) { this.world = m.world; this.lore = loreOf(m.world); }
+  lore: Lore; net: Net; /** cars somebody is on the way to or drives, and who */ cars = new Map<number, number>(); /** noises from this number on are engines */ motors = 0; rays = 0; /** the houses people mean to land at: shared out before the match so that the island fills evenly. Nobody can look this up later */ readonly bound: Area[] = []; /** what could be heard in the last step */ noises: Noise[] = []; noisy = 0; /** the latest supply crate: where it comes down, how many were near when it was let go, and how many run for it. The map shows it to everyone */ drop: { id: number; x: number; y: number; z: number; near: number; going: number } | null = null; private tick = -1; private queue: Order[] = []; private world: World;
+  constructor(m: MatchState) { this.world = m.world; this.lore = loreOf(m.world); this.net = netOf(m.world); }
+  /** Cars that bots drive or are about to. */
+  /** cars with somebody at the wheel, as of the last count */ driving = 0;
+  /** How many cars are taken, by drivers and by those on their way to one. */
+  wheels(m: MatchState) { let n = 0; this.driving = 0; for (let i = 0; i < m.vehicles.length; i++) if (m.vehicles[i].kind !== 'boat' && m.vehicles[i].driver >= 0) this.driving++; for (const [c, who] of this.cars) if (m.pawns[who].state === 'dead' || m.pawns[who].vehicle !== c && m.vehicles[c].driver >= 0) this.cars.delete(c); else n++; return n; }
   /** Called by every bot; the first one in a step does the shared work. */
   open(m: MatchState) {
     if (m.tick === this.tick) return; this.tick = m.tick; this.rays = BUDGET.rays; this.noisy = 0;
     for (let i = 0; i < m.heard.length; i++) { let n = this.noises[this.noisy]; if (!n) this.noises.push(n = { kind: 'other', range: 0, who: -1, x: 0, y: 0, z: 0 }); if (noiseOf(m.heard[i], n)) this.noisy++; }
+    // engines go on all the time: each is listened to three times a second
+    this.motors = this.noisy; for (let i = 0; i < m.vehicles.length; i++) { const v = m.vehicles[i]; if (v.driver < 0 || v.health <= 0 || (m.tick + i * 7) % 20) continue; let n = this.noises[this.noisy]; if (!n) this.noises.push(n = { kind: 'other', range: 0, who: -1, x: 0, y: 0, z: 0 }); n.kind = 'other'; n.who = v.driver; n.x = v.pos.x; n.y = v.pos.y; n.z = v.pos.z; n.range = ENGINE.range * (ENGINE.idle + (1 - ENGINE.idle) * Math.min(1, v.rpm * 0.6 + Math.max(0, v.throttle) * 0.4)); this.noisy++; }
+    for (let i = 0; i < m.heard.length; i++) { const e = m.heard[i]; if (e.k !== 'supply' || e.what !== 'release') continue; let near = 0; for (const p of m.pawns) if (p.state !== 'dead' && Math.hypot(p.pos.x - e.x, p.pos.z - e.z) < CRATE.far) near++; this.drop = { id: e.crate, x: e.x, y: m.world.ground(e.x, e.z), z: e.z, near, going: 0 }; }
     let nodes: number = BUDGET.nodes, fresh: number = BUDGET.routes; const q = this.queue;
     while (q.length && nodes > 0) {
-      const o = q[0]; if (o.off) { o.job?.cancel(); q.shift(); continue; } if (!o.job) { if (fresh-- <= 0) return; o.job = this.world.findPath(o.who.from, o.who.to, 'foot'); nodes -= 40; if (nodes <= 0) return; }
+      const o = q[0]; if (o.off) { o.job?.cancel(); q.shift(); continue; } if (!o.job) { if (fresh-- <= 0) return; o.job = this.world.findPath(o.who.from, o.who.to, o.who.mode ?? 'foot'); nodes -= 40; if (nodes <= 0) return; }
       const slice = Math.min(nodes, 70); nodes -= slice; if (o.job.step(slice)) { q.shift(); o.who.got(o.job.path); }
     }
   }

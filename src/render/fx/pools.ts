@@ -17,15 +17,17 @@ const TURN = 'attribute vec4 iA, iB, iC, iD; varying vec4 vB; varying float vG, 
 /** Lit like everything else, but placed by four numbers times four: A place and angle, B colour and opacity, C axis (its length says how much it shines by itself: 1 not at all, 2 fully), D size */
 /** most smoke clouds at once */
 export const CLOUDS = 16;
+/** 0 by day, 1 at night. At night smoke has hardly a colour of its own: grey, and as dark as the land around it */
+export const NIGHT = { value: 0 }, GREY = 'outgoingLight = mix(outgoingLight, vec3(.92, .98, 1.12) * dot(outgoingLight, vec3(.2126, .7152, .0722)), .85 * uNight);\n#include <opaque_fragment>';
 function swarmMaterial(kind: 'soft' | 'solid', side: THREE.Side = THREE.FrontSide) {
   const m = toon({ transparent: kind === 'soft', depthWrite: kind !== 'soft', side }) as THREE.MeshToonMaterial;
   m.onBeforeCompile = s => {
     s.vertexShader = TURN + s.vertexShader.replace('#include <beginnormal_vertex>', 'float gk = length(iC.xyz); vec3 gx = iC.xyz / gk; vB = iB; vG = gk - 1.; vR = iD.w; vec3 objectNormal = turnBy(normalize(normal / iD.xyz), gx, iA.w);').replace('#include <begin_vertex>', 'vec3 transformed = turnBy(position * iD.xyz, gx, iA.w) + iA.xyz;');
     let f = s.fragmentShader.replace('#include <color_fragment>', 'diffuseColor = vec4(vB.rgb * (1. - vG), vB.a);').replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance = vB.rgb * vG;');
     // soft ones let more through where they curve away, a facet at a time, and thin out right in front of the lens. With an edge (D.w) they are firmer and get a darker rim, which reads against sky and ground alike
-    if (kind === 'soft') f = f.replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n{ float k = abs(dot(normal, normalize(vViewPosition))); diffuseColor.a *= smoothstep(.0, mix(.62, .28, vR), k); diffuseColor.rgb *= 1. - .5 * vR * (1. - smoothstep(.3, .62, k)); } diffuseColor.a *= smoothstep(.12, .7, length(vViewPosition) + step(.5, uOwn));').replace('uniform vec3 diffuse;', 'uniform vec3 diffuse; uniform float uOwn;');
+    if (kind === 'soft') f = f.replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n{ float k = abs(dot(normal, normalize(vViewPosition))); diffuseColor.a *= smoothstep(.0, mix(.62, .28, vR), k); diffuseColor.rgb *= 1. - .5 * vR * (1. - smoothstep(.3, .62, k)); } diffuseColor.a *= smoothstep(.12, .7, length(vViewPosition) + step(.5, uOwn));').replace('uniform vec3 diffuse;', 'uniform vec3 diffuse; uniform float uOwn, uNight;').replace('#include <opaque_fragment>', GREY);
     else f = f.replace('#include <color_fragment>', '').replace('vec4 diffuseColor = vec4( diffuse, opacity );', `vec4 diffuseColor = vec4(vB.rgb * (1. - vG), 1.); { float k = vB.a; if (k < .995) { vec2 q = floor(mod(gl_FragCoord.xy, 4.)); if (k < fract((q.x * 5. + q.y * 7. + q.x * q.y * 3.) / 16.) * .94 + .03) discard; } }`);
-    s.fragmentShader = 'varying vec4 vB; varying float vG, vR;\n' + f; if (kind === 'soft') s.uniforms.uOwn = m.userData.own;
+    s.fragmentShader = 'varying vec4 vB; varying float vG, vR;\n' + f; if (kind === 'soft') { s.uniforms.uOwn = m.userData.own; s.uniforms.uNight = NIGHT; }
   };
   m.userData.own = { value: 0 }; m.customProgramCacheKey = () => 'fx-' + kind; return m;
 }

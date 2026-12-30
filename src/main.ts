@@ -88,9 +88,10 @@ async function boot() {
   w = world = createWorld(); rig = createCameraRig(world);
   for (let i = 0; i < PARTS.length; i++) { ui.progress(0.3 + 0.55 * i / PARTS.length, PARTS[i][0]); await breathe(); layers.push(PARTS[i][1](stage, world)); }
   ui.progress(0.9, 'Warming up'); await breathe(); stage.setQuality(settings.quality); stage.begin(12); await stage.renderer.compileAsync(stage.scene, stage.camera); try { rehearse(); } catch (e) { console.error('rehearsal', e); }
+  ui.progress(0.96, 'Drawing the map'); await ui.prepare();
   ui.show('menu'); requestAnimationFrame(t => { last = t; frame(t); }); if (__DEV__) (window as any).br.ready = true;
 }
-if (__DEV__) (window as any).br = { ready: false, stage, settings, input, times, THREE, begin, host, get world() { return world; }, get match() { return match; }, get ui() { return ui; }, get rig() { return rig; }, get prompts() { return prompts; }, get me() { return match?.pawns[match.player]; },
+if (__DEV__) (window as any).br = { ready: false, stage, settings, input, times, THREE, begin, host, get world() { return world; }, get match() { return match; }, get ui() { return ui; }, get rig() { return rig; }, get prompts() { return prompts; }, get me() { return match?.pawns[match.player]; }, get layers() { return layers; }, parts: PARTS.map(p => p[0]),
   set speed(v: number) { speed = v; }, get speed() { return speed; }, get watching() { return watching; }, set watching(v: number) { watching = v; }, /** a bot plays for you */ autopilot(on = true) { auto = on && match ? createBrain(match, match.pawns[match.player], 7) : null; },
   /** look from a fixed point: br.look([x,y,z],[tx,ty,tz],fov), or br.look(null) */
   look(p: number[] | null, t: number[], fov = 60) { freeCam = p ? c => { c.position.set(p[0], p[1], p[2]); c.lookAt(t[0], t[1], t[2]); if (c.fov !== fov) { c.fov = fov; c.updateProjectionMatrix(); } } : null; }, set cam(fn: any) { freeCam = fn; },

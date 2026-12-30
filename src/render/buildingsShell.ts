@@ -1,5 +1,6 @@
 // Turns a plan into closed geometry: walls with both faces and every edge, floors, stairs, roofs that sit on the walls, trim, and the simple version for far away.
 // E is what is seen from outside (it throws the shadows), I what is seen from inside. Together they have no open side.
+import { middle } from './facing.ts';
 import { Geo, mix, rgb, shade } from './buildingsGeo.ts';
 import { drawItem, IRON, OAK, STEEL, WHITE, WOOD, DARK } from './buildingsItems.ts';
 import { PAL } from './look/style.js';
@@ -23,10 +24,13 @@ export function lookOf(p: Plan, seed: number): Look {
 type P3 = number[];
 /** false while the version for the middle distance is made: flat trim, plain roofs, bare rooms */
 let fine = true;
+/** while the version for afar is made: what is fixed to a wall becomes a painted face before it. It stands off further than the real thing, so that it does not flicker at a great distance */
+let flat = false; const off = (proud: number) => proud * 1.5 + 0.09;
+function painted(g: Geo, ax: 0 | 1, face: number, side: number, u0: number, y0: number, u1: number, y1: number, proud: number, c: string) { g.wide = middle(u1 - u0, y1 - y0, 0.01); patch(g, ax, face + side * off(proud), side, u0, y0, u1, y1, c); g.wide = 9; }
 /** a flat patch of wall, seen from `side` */
 function patch(g: Geo, ax: 0 | 1, at: number, side: number, u0: number, y0: number, u1: number, y1: number, c: string) { if (u1 - u0 < 1e-4 || y1 - y0 < 1e-4) return; const p = (u: number, y: number) => ax ? [at, y, u] : [u, y, at]; g.poly((ax === 0) === side > 0 ? [...p(u0, y0), ...p(u1, y0), ...p(u1, y1), ...p(u0, y1)] : [...p(u1, y0), ...p(u0, y0), ...p(u0, y1), ...p(u1, y1)], c); }
 /** something fixed to a wall face, standing out by `proud` and let 3 cm into it */
-function stuck(g: Geo, ax: 0 | 1, face: number, side: number, u0: number, y0: number, u1: number, y1: number, proud: number, c: string, top = c, whole = false) { if (u1 - u0 < 0.02 || y1 - y0 < 0.01) return; const d = proud + 0.03, m = face + side * (proud - 0.03) / 2, s = whole ? '' : ax ? side > 0 ? 'w' : 'e' : side > 0 ? 'n' : 's'; if (ax) g.box(d, y1 - y0, u1 - u0, m, y0, (u0 + u1) / 2, c, s, top); else g.box(u1 - u0, y1 - y0, d, (u0 + u1) / 2, y0, m, c, s, top); }
+function stuck(g: Geo, ax: 0 | 1, face: number, side: number, u0: number, y0: number, u1: number, y1: number, proud: number, c: string, top = c, whole = false) { if (u1 - u0 < 0.02 || y1 - y0 < 0.01) return; if (flat && proud < 0.12) { painted(g, ax, face, side, u0, y0, u1, y1, proud, c); return; } const d = proud + 0.03, m = face + side * (proud - 0.03) / 2, s = whole ? '' : ax ? side > 0 ? 'w' : 'e' : side > 0 ? 'n' : 's'; if (ax) g.box(d, y1 - y0, u1 - u0, m, y0, (u0 + u1) / 2, c, s, top); else g.box(u1 - u0, y1 - y0, d, (u0 + u1) / 2, y0, m, c, s, top); }
 function level(g: Geo, r: Rect, y: number, up: boolean, c: string) { g.poly(up ? [r[0], y, r[3], r[2], y, r[3], r[2], y, r[1], r[0], y, r[1]] : [r[0], y, r[1], r[2], y, r[1], r[2], y, r[3], r[0], y, r[3]], c); }
 /** the four sides of a rectangle, seen from outside it or from within */
 function rim(g: Geo, r: Rect, y0: number, y1: number, inward: boolean, c: string, skip?: Rect) { const s = inward ? -1 : 1, e = 0.004, on = (i: number) => !!skip && Math.abs(r[i] - skip[i]) < e; if (!on(1)) patch(g, 0, r[1], -s, r[0], y0, r[2], y1, c); if (!on(3)) patch(g, 0, r[3], s, r[0], y0, r[2], y1, c); if (!on(0)) patch(g, 1, r[0], -s, r[1], y0, r[3], y1, c); if (!on(2)) patch(g, 1, r[2], s, r[1], y0, r[3], y1, c); }
@@ -98,14 +102,15 @@ function dress(g: Geo, p: Plan, w: Wall, side: number, L: Look, y0: number, y1: 
 }
 /** trim round an opening, on one face of a wall */
 function casing(g: Geo, w: Wall, h: Hole, side: number, c: string, sill: string | null, proud = OUT, wide = TRIM) {
+  if (flat) { const f = w.at + side * w.t / 2, lo = h.y0 - (h.kind === 'window' ? 0.09 : 0); painted(g, w.ax, f, side, h.u0 - wide, lo, h.u0, h.y1 + wide, proud, c); painted(g, w.ax, f, side, h.u1, lo, h.u1 + wide, h.y1 + wide, proud, c); painted(g, w.ax, f, side, h.u0, h.y1, h.u1, h.y1 + wide, proud, c); if (sill && h.kind === 'window') painted(g, w.ax, f, side, h.u0, h.y0 - 0.09, h.u1, h.y0, proud, sill); return; }
   if (!fine) { const q = w.at + side * (w.t / 2 + proud); patch(g, w.ax, q, side, h.u0 - wide, h.y0 - (h.kind === 'window' ? 0.09 : 0), h.u0, h.y1 + wide, c); patch(g, w.ax, q, side, h.u1, h.y0 - (h.kind === 'window' ? 0.09 : 0), h.u1 + wide, h.y1 + wide, c); patch(g, w.ax, q, side, h.u0, h.y1, h.u1, h.y1 + wide, c); if (sill && h.kind === 'window') patch(g, w.ax, q, side, h.u0, h.y0 - 0.09, h.u1, h.y0, sill); return; }
   const f = w.at + side * w.t / 2, lap = h.kind === 'door' ? 0.025 : 0.01, foot = h.kind === 'window' ? h.y0 : h.y0 - (side && h.y0 < 0.2 && w.out ? 0.06 : 0); const cutOff = h.y1 > w.y1 - 0.06, up = cutOff ? w.y1 - 0.004 : h.y1 - lap; stuck(g, w.ax, f, side, h.u0 - wide, foot, h.u0 + lap, up, proud, c, c, true); stuck(g, w.ax, f, side, h.u1 - lap, foot, h.u1 + wide, up, proud, c, c, true); if (!cutOff) stuck(g, w.ax, f, side, h.u0 - wide - 0.02, h.y1 - lap, h.u1 + wide + 0.02, Math.min(h.y1 + wide, w.y1 + 0.02), proud + 0.012, c, c, true);
   if (sill && h.kind === 'window') stuck(g, w.ax, f, side, h.u0 - wide - 0.03, h.y0 - 0.09, h.u1 + wide + 0.03, h.y0 + 0.012, proud + SILL - OUT, sill, sill, true);
 }
 /** a frame set in the middle of a wall opening, with bars but no glass, so shots and people pass */
 function sash(g: Geo, w: Wall, h: Hole, c: string) {
-  if (!fine) { if (h.style === 'home') { const y = h.y1 - (h.y1 - h.y0) * 0.27; for (const s of [-1, 1]) patch(g, w.ax, w.at + s * 0.03, s, h.u0, y, h.u1, y + 0.05, c); } return; }
-  const T = 0.055, box = (u0: number, y0: number, u1: number, y1: number, d = 0.08) => w.ax ? g.box(d, y1 - y0, u1 - u0, w.at, y0, (u0 + u1) / 2, c, '') : g.box(u1 - u0, y1 - y0, d, (u0 + u1) / 2, y0, w.at, c, ''), W = h.u1 - h.u0, H = h.y1 - h.y0, e = 0.012;
+  if (flat) return;
+  const T = 0.055, box = (u0: number, y0: number, u1: number, y1: number, d = 0.08) => { if (!fine) { g.wide = middle(u1 - u0, y1 - y0, 0.01); for (const s of [-1, 1]) patch(g, w.ax, w.at + s * d / 2, s, Math.max(u0, h.u0), Math.max(y0, h.y0), Math.min(u1, h.u1), Math.min(y1, h.y1), c); g.wide = 9; } else if (w.ax) g.box(d, y1 - y0, u1 - u0, w.at, y0, (u0 + u1) / 2, c, ''); else g.box(u1 - u0, y1 - y0, d, (u0 + u1) / 2, y0, w.at, c, ''); }, W = h.u1 - h.u0, H = h.y1 - h.y0, e = 0.012;
   box(h.u0 - e, h.y0 - e, h.u0 + T, h.y1 + e); box(h.u1 - T, h.y0 - e, h.u1 + e, h.y1 + e); box(h.u0 + T - e, h.y0 - e, h.u1 - T + e, h.y0 + T); box(h.u0 + T - e, h.y1 - T, h.u1 - T + e, h.y1 + e);
   if (h.style === 'church' && W < 2) { box((h.u0 + h.u1) / 2 - 0.02, h.y0, (h.u0 + h.u1) / 2 + 0.02, h.y1, 0.05); box(h.u0, h.y0 + H * 0.68, h.u1, h.y0 + H * 0.68 + 0.04, 0.045); return; } if (h.style === 'army' || h.style === 'high' || W > 2.1 && h.style === 'church') return;
   if (h.style === 'home') { box(h.u0, h.y1 - H * 0.27, h.u1, h.y1 - H * 0.27 + 0.045, 0.06); if (W > 0.9) box((h.u0 + h.u1) / 2 - 0.02, h.y1 - H * 0.27, (h.u0 + h.u1) / 2 + 0.02, h.y1, 0.05); return; }
@@ -203,14 +208,19 @@ function attic(g: Geo, p: Plan, r: Roof, L: Look) {
 // ---------------------------------------------------------------- from far away
 /** The same outline with flat walls: windows and doors are patches, and nothing is inside. */
 export function far(g: Geo, p: Plan, L: Look) {
-  const RY = roofY(p);
+  const RY = roofY(p), none = new Geo(); fine = false; flat = true;
   for (const w of p.walls) { if (!w.out && !w.skin) continue; const all: Rect = [w.a, w.y0, w.b, w.y1], H = holesOf(w);
-    for (const side of [-1, 1]) { const face = w.at + side * w.t / 2; if (isOut(w, side)) { for (const r of cut(all, H)) patch(g, w.ax, face, side, r[0], r[1], r[2], r[3], L.wall); for (const h of w.holes) { const m = roomBehind(p, w, h); g.lit = m?.lit && (h.kind === 'window' || h.kind === 'gap') ? 0.86 : 0; patch(g, w.ax, face, side, h.u0, h.y0, h.u1, h.y1, h.kind === 'window' ? GLASS : h.kind === 'door' ? L.door : '#4a4038'); g.lit = 0; } } else if (w.y1 > RY + 0.2 && w.y0 < RY - 0.5) patch(g, w.ax, face, side, w.a, RY, w.b, w.y1, shade(L.wall, 0.94)); }
+    for (const side of [-1, 1]) { const face = w.at + side * w.t / 2; if (isOut(w, side)) { for (const r of cut(all, H)) patch(g, w.ax, face, side, r[0], r[1], r[2], r[3], w.mat === 'hut' ? shade(L.wall, 0.94) : L.wall);
+      for (const h of w.holes) { const m = roomBehind(p, w, h), glass = h.kind === 'window' || h.kind === 'gap' && !!m; g.lit = !glass ? 0 : m?.lit ? 0.82 : 0.012; patch(g, w.ax, face, side, h.u0, h.y0, h.u1, h.y1, glass ? m ? shade(mix(paint(m)[0], CEIL, 0.3), 0.93) : GLASS : h.kind === 'door' ? ['home', 'inside'].includes(h.style) ? L.door : h.style === 'metal' ? '#7f8f8a' : h.style === 'church' ? OAK : mix(GLASS, L.door, 0.3) : '#4a4038'); g.lit = 0; }
+      const within = w.out === 2 ? p.rooms.filter(m => Math.abs(m.r[(w.ax ? 0 : 1) + (side > 0 ? 0 : 2)] - face) < 0.05) : []; if (!w.skin && w.y1 - w.y0 > 1 && within.length < 2) dress(g, p, w, side, L, within.length ? 5.3 : w.y0, w.y1); }
+      else if (w.y1 > RY + 0.2 && w.y0 < RY - 0.5) patch(g, w.ax, face, side, w.a, RY, w.b, w.y1, shade(L.wall, 0.94)); }
+    if (w.out) for (const h of w.holes) opening(g, none, p, w, h, L); none.nv = none.ni = 0;
     const a = w.at - w.t / 2, b = w.at + w.t / 2, lo = w.y1 > RY ? L.trim : L.wall; level(g, w.ax ? [a, w.a, b, w.b] : [w.a, a, w.b, b], w.y1, true, lo); patch(g, w.ax ? 0 : 1, w.a, -1, a, w.y0, b, w.y1, L.wall); patch(g, w.ax ? 0 : 1, w.b, 1, a, w.y0, b, w.y1, L.wall); }
+  flat = false; copings(g, p, L, RY);
   for (const s of p.slabs) { if (s.kind === 'roof' || p.type === 'watchtower' && Math.abs(s.y - RY) < 0.1) level(g, s.r, s.y, true, '#a39c8e'); if (s.kind === 'balcony' || s.kind === 'lid') { level(g, s.r, s.y, true, '#a39c8e'); level(g, s.r, s.y - s.t, false, '#a99e8b'); rim(g, s.r, s.y - s.t, s.y, false, L.trim); } }
-  for (const r of p.rails) if (r.ext) g.box(Math.max(0.05, r.x1 - r.x0), r.h - 0.3, Math.max(0.05, r.z1 - r.z0), (r.x0 + r.x1) / 2, r.y + 0.3, (r.z0 + r.z1) / 2, IRON, '');
-  for (const r of p.roofs) roof(g, r, L, true, null);
-  for (const i of p.items) if (i.ext) plainItem(g, i);
+  for (const r of p.rails) if (r.ext) g.box(Math.max(0.05, r.x1 - r.x0), r.h - 0.3, Math.max(0.05, r.z1 - r.z0), (r.x0 + r.x1) / 2, r.y + 0.3, (r.z0 + r.z1) / 2, r.solid ? IRON : mix(L.wall, IRON, 0.4), '');
+  for (const r of p.roofs) { roof(g, r, L, true, null); attic(g, p, r, L); }
+  for (const i of p.items) if (i.ext && (i.k === 'sign' || i.k === 'awning' || i.k === 'cross' || i.k === 'wheel' || i.k === 'slidedoor' || !plainItem(g, i))) drawItem(g, i, 0); fine = true;
 }
 const TONE: Partial<Record<Item['k'], string>> = { chimney: '#9a6a52', tank: OAK, sign: PAL.teal, acunit: '#b9b6a8', canopy: '#8f4a35', awning: PAL.orange, post: OAK, skylight: '#5c8188', crates: WOOD, roofbox: '#8f8f7a', slidedoor: '#7f9a96', container: PAL.teal, cross: IRON, sandbags: '#c2a875', vent: STEEL };
 function plainItem(g: Geo, i: Item) { const c = TONE[i.k]; if (!c) return false; g.at(i.x, i.y, i.z, i.r * Math.PI / 2); g.box(i.w, i.k === 'canopy' || i.k === 'awning' ? 0.15 : i.h, i.d, 0, i.k === 'awning' ? i.h * 0.4 : 0, 0, c, ''); g.home(); return true; }
@@ -234,8 +244,9 @@ export const litDoor = (p: Plan, d: { x: number; y: number; z: number; w: number
 // ---------------------------------------------------------------- door leaves
 export const LEAF_W = 1.15, LEAF_H = 2.15, LEAVES = ['home', 'shop', 'metal', 'inside', 'church'] as const;
 /** A leaf with its hinge at the origin, reaching along -z, as big as LEAF_W by LEAF_H. White where the colour of the building goes. */
-export function leaf(g: Geo, style: (typeof LEAVES)[number]) {
-  const w = LEAF_W, h = LEAF_H, T = 0.03, on = (z0: number, y0: number, z1: number, y1: number, c: string, d = T + 0.014) => g.box(d * 2, y1 - y0, z1 - z0, 0, y0, -(z0 + z1) / 2, c, ''), knob = (y = 1.02, c = PAL.mustard) => { on(w - 0.15, y, w - 0.09, y + 0.16, c, T + 0.02); on(w - 0.24, y + 0.09, w - 0.1, y + 0.125, c, T + 0.055); };
+/** detail 2: with relief. 1: its panels painted on. 0: only the slab */
+export function leaf(g: Geo, style: (typeof LEAVES)[number], detail = 2) {
+  const w = LEAF_W, h = LEAF_H, T = 0.03, on = (z0: number, y0: number, z1: number, y1: number, c: string, d = T + 0.014) => { if (detail > 1 || d === T) g.box(d * 2, y1 - y0, z1 - z0, 0, y0, -(z0 + z1) / 2, c, ''); else if (detail && (z1 - z0) * (y1 - y0) > 0.08) { g.poly([d, y0, -z0, d, y0, -z1, d, y1, -z1, d, y1, -z0], c); g.poly([-d, y0, -z1, -d, y0, -z0, -d, y1, -z0, -d, y1, -z1], c); } }, knob = (y = 1.02, c = PAL.mustard) => { on(w - 0.15, y, w - 0.09, y + 0.16, c, T + 0.02); on(w - 0.24, y + 0.09, w - 0.1, y + 0.125, c, T + 0.055); };
   if (style === 'home') { on(0, 0, w, h, '#ffffff', T); for (const z of [0.1, w / 2 + 0.04]) { on(z, 0.16, z + w / 2 - 0.15, 0.92, '#d9d9d9'); on(z, 1.1, z + w / 2 - 0.15, 1.62, '#d9d9d9'); } on(0.1, 1.74, w - 0.1, 2.02, GLASS); on(0.02, 0.0, w - 0.02, 0.1, PAL.mustard, T + 0.008); knob(); }
   else if (style === 'shop') { on(0, 0, w, h, '#ffffff', T); on(0.12, 0.42, w - 0.12, h - 0.14, GLASS, T + 0.004); on(0.12, 1.0, w - 0.12, 1.08, '#ffffff', T + 0.012); on(w - 0.11, 0.8, w - 0.05, 1.5, STEEL, T + 0.05); on(0.1, 0.05, w - 0.1, 0.3, STEEL, T + 0.006); on(0.42, 1.3, 0.76, 1.5, WHITE, T + 0.01); }
   else if (style === 'metal') { on(0, 0, w, h, '#7f8f8a', T); on(0.08, 0.1, w - 0.08, 1.0, '#74837e'); on(0.08, 1.12, w - 0.08, h - 0.1, '#74837e'); on(0.4, 1.45, 0.75, 1.75, GLASS, T + 0.02); on(0.05, 0.98, w - 0.05, 1.06, PAL.mustard, T + 0.04); for (const y of [0.3, 1.75]) on(-0.0, y, 0.14, y + 0.12, IRON, T + 0.024); }

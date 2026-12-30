@@ -64,5 +64,5 @@ export interface UiHost {
   start(): void; resume(): void; toMenu(): void; quit(): void; spectate(step: number): void; save(): void;
   act(a: Action): void; canQuit: boolean; /** menu sounds */ sound(s: 'move' | 'ok' | 'back' | 'win' | 'lose'): void;
 }
-export interface GameUi { screen: Screen; show(s: Screen): void; progress(k: number, text: string): void; update(f: Frame, prompts: Prompt[]): void; /** menus, when no match is on */ idle(dt: number): void; /** true while the game itself should not get input */ readonly modal: boolean }
+export interface GameUi { screen: Screen; show(s: Screen): void; progress(k: number, text: string): void; update(f: Frame, prompts: Prompt[]): void; /** menus, when no match is on */ idle(dt: number): void; /** map and pictures of all items, made behind the loading screen */ prepare(): Promise<void>; /** true while the game itself should not get input */ readonly modal: boolean }
 export interface GameAudio { resume(): void; update(f: Frame): void; ui(sound: 'move' | 'ok' | 'back' | 'win' | 'lose'): void; volume(v: number): void; reset?(m: MatchState): void }

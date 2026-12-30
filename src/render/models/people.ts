@@ -158,13 +158,13 @@ export function armsGeo() { const k = new Shape(true); arm(k, 1, true); arm(k, -
 
 type Paint = (i: number, j: number, x: number, y: number, z: number) => string;
 /** rings joined into a closed solid with as few faces as possible: the ends have no middle point */
-function lean(k: Shape, rings: number[][][], paint: Paint, flip = true) {
+export function lean(k: Shape, rings: number[][][], paint: Paint, flip = true) {
   const side: any = loft(rings as any, paint as any, { wrap: true, flip, caps: false } as any), q = side.index ? side.toNonIndexed() : side, P = [...q.getAttribute('position').array], N = [...q.getAttribute('normal').array], C = [...q.getAttribute('color').array], m = [0, 0, 0], last = C.length - 3; let n = 0; for (const r of rings) for (const v of r) { n++; for (let e = 0; e < 3; e++) m[e] += v[e]; }
   for (const [r, from] of [[rings[0], 0], [rings[rings.length - 1], last]] as const) for (let i = 1; i < r.length - 1; i++) { let [a, b, d] = [r[0], r[i], r[i + 1]]; const nor = (x: number[], y: number[], z: number[]) => { const u = [0, 1, 2].map(e => y[e] - x[e]), v = [0, 1, 2].map(e => z[e] - x[e]), o = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], l = Math.hypot(o[0], o[1], o[2]) || 1; return o.map(t => t / l); }; let o = nor(a, b, d); if (o[0] * (a[0] - m[0] / n) + o[1] * (a[1] - m[1] / n) + o[2] * (a[2] - m[2] / n) < 0) { [b, d] = [d, b]; o = nor(a, b, d); } P.push(...a, ...b, ...d); N.push(...o, ...o, ...o); for (let e = 0; e < 3; e++) C.push(C[from], C[from + 1], C[from + 2]); }
   const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(new Float32Array(P), 3)); g.setAttribute('normal', new BufferAttribute(new Float32Array(N), 3)); g.setAttribute('color', new BufferAttribute(new Float32Array(C), 3)); k.add(g);
 }
 /** a limb as in Shape.limb, but its stations go from top to bottom */
-function post(k: Shape, st: readonly (readonly number[])[], col: string | Paint, n: number) { lean(k, [...st].reverse().map(([y, a, b, dz = 0, dx = 0]) => Array.from({ length: n }, (_, j) => { const t = (j + 0.5) / n * Math.PI * 2; return [dx + Math.sin(t) * a, y, dz + Math.cos(t) * b]; })), typeof col === 'string' ? () => col : col); }
+export function post(k: Shape, st: readonly (readonly number[])[], col: string | Paint, n: number) { lean(k, [...st].reverse().map(([y, a, b, dz = 0, dx = 0]) => Array.from({ length: n }, (_, j) => { const t = (j + 0.5) / n * Math.PI * 2; return [dx + Math.sin(t) * a, y, dz + Math.cos(t) * b]; })), typeof col === 'string' ? () => col : col); }
 
 /** middle distance, about 30 to 110 m, and through a scope: the same outline from few faces. Pieces that look alike from there are shared by all units that have one of them (GROUPS), and masks, hair and bare arms are only colours */
 function midShape() {

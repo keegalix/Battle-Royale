@@ -59,10 +59,11 @@ export function createUi(root: HTMLElement, host: UiHost): BrUi {
   const ui: BrUi = {
     cost: 0, get mapReady() { return !!art; }, get screen() { return screen; }, set screen(s) { this.show(s); }, get modal() { return screen !== 'game'; },
     show(s) {
-      if ((s === 'dead' || s === 'results') && screen !== s) { quiet = 0.5; letGo = true; }
+      if ((s === 'dead' || s === 'results') && screen !== s) { quiet = 1.2; letGo = true; }
       if ((s === 'settings' || s === 'controls') && screen !== 'settings' && screen !== 'controls') from = screen; if (s === 'menu') { page = 'home'; match = me = null; kit.match = null; if (screen !== 'settings' && screen !== 'controls') back = 'home'; hud.reset(); chart(); } if (s === 'pause' || s === 'inventory' || s === 'map' || s === 'dead' || s === 'results') input.lock(false); if (s === 'pause' && screen !== 'settings' && screen !== 'controls') (pages.pause as ReturnType<typeof menus.pause>).reason(''); screen = s; place();
     },
     progress(k, t) { loadB.style.transform = `scaleX(${k})`; text(loadT, t); },
+    async prepare() { await chart(); let t = performance.now(); if (work) while (!work.next().done) if (performance.now() - t > 40) { await new Promise(r => setTimeout(r, 0)); t = performance.now(); } work = null; },
     idle(dt) { const t0 = performance.now(); busywork(dt); every(dt); if (input.found) input.found = false; if (input.lost) { input.lost = false; say('Controller disconnected'); } keysFor(dt); every(0); this.cost = performance.now() - t0; },
     update(f, prompts) {
       const t0 = performance.now(), m = f.match, p = m.pawns[m.player] ?? null; if (m !== match) { match = m; kit.match = m; filed = false; outAt = -1; ended = 0; story = ''; result = null; hud.reset(); hud.resize(); chart(); place(); } me = p; if (work && screen !== 'game') busywork(f.dt || 0.016);

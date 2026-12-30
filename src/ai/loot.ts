@@ -23,8 +23,8 @@ const sightRank = (w: WeaponInst, a: AttachmentId | undefined) => { const l = SI
 /** 0 leave it, 100 nothing matters more. */
 export function worthTo(n: Nature, p: Pawn, s: Stack): number {
   const i = p.inv; switch (kindOf(s.id)) {
-    case 'weapon': {
-      const id = s.id as WeaponId, g = i.weapons, empty = s.weapon && !s.weapon.mag && !i.ammo[WEAPON_INFO[id].ammo] ? 0.4 : 1; if (!armed(p)) return (WEAPON_INFO[id].cls === 'pistol' ? 85 : 100) * empty; if (WEAPON_INFO[id].cls === 'pistol') return g[2] || g[0] && g[1] ? 0 : g[0] || g[1] ? 5 : 0;
+    case 'weapon': {   // out of rounds and holding two: another empty gun is no help
+      const id = s.id as WeaponId, g = i.weapons, empty = s.weapon && !s.weapon.mag && !i.ammo[WEAPON_INFO[id].ammo] ? 0.4 : 1; if (!armed(p)) return empty < 1 && (g[0] && g[1] || g[0]?.id === id || g[1]?.id === id) ? 0 : (WEAPON_INFO[id].cls === 'pistol' ? 85 : 100) * empty; if (WEAPON_INFO[id].cls === 'pistol') return g[2] || g[0] && g[1] ? 0 : g[0] || g[1] ? 5 : 0;
       const v = liking(n, id); if (!g[0] || !g[1]) { const other = g[0] ?? g[1]; return (other ? other.id === id ? 6 : 24 + v * 2 : 60 + v * 2) * empty; } const k = worst(n, p), other = g[1 - k]!, twin = WEAPON_INFO[other.id].cls === WEAPON_INFO[id].cls ? 1.5 : 0; return v - twin > liking(n, g[k]!.id) + 0.8 ? (26 + (v - liking(n, g[k]!.id)) * 5) * empty : 0; }
     case 'ammo': { const a = s.id as AmmoId, want = wantRounds(p, a), have = i.ammo[a]; if (!want) return !armed(p) && have < 10 ? 3 : 0; if (have >= want || roomFor(i, a) < Math.min(s.count, 5)) return 0; return have < want * 0.25 ? 55 : 8 + 26 * (1 - have / want); }
     case 'heal': case 'throwable': { const w = WANT[s.id as HealId | ThrowId], have = kindOf(s.id) === 'heal' ? i.heals[s.id as HealId] : i.throws[s.id as ThrowId]; return have >= w[0] || roomFor(i, s.id) < 1 ? 0 : w[1] * (have ? 1 : 1.5); }
@@ -39,24 +39,30 @@ export class Loot {
   /** Has enough to stop going from house to house. */
   ready(o: Mind) { const p = o.me, i = p.inv, main = i.weapons[0] || i.weapons[1]; if (!main || !armed(p)) return false; const a = WEAPON_INFO[main.id].ammo, full = i.ammo[a] >= wantRounds(p, a) * 0.5; return full && !!(i.vest || i.helmet) && i.heals.bandage + i.heals.medkit * 3 >= 3 && (!!(i.weapons[0] && i.weapons[1]) || o.now - o.landed > 60 + o.n.bold * 60) || full && o.now - o.landed > PACE.sated; }
   private refuse(id: number) { if (this.no.length > 24) this.no.shift(); this.no.push(id); }
+  /** No time left for what it was after: never mind that one, or it would turn back for it a few steps on. */
+  drop() { const id = this.item >= 0 ? this.item : this.crate; if (id >= 0) this.refuse(id); this.item = this.crate = -1; }
   /** Looks at what lies about, in view. Returns true if there is something to fetch worth at least `least`. */
   scan(o: Mind, least: number, reach = SEE): boolean {
     const { m, me, now, eye, n } = o; if (this.item >= 0 && !m.items.has(this.item)) this.item = -1; if (this.crate >= 0 && !m.crates.has(this.crate)) this.crate = -1; if (now < this.scanAt) return (this.item >= 0 || this.crate >= 0) && this.worth >= least; this.scanAt = now + 0.35;
-    const p = me.pos, keep = this.item, held = this.crate; this.item = this.crate = -1; m.itemsNear(p.x, p.z, reach, near); let top = 0, b1 = -1, b2 = -1, s1 = 0, s2 = 0;
+    const p = me.pos, keep = this.item, held = this.crate; this.item = this.crate = -1; m.itemsNear(p.x, p.z, reach, near); let top = 0, b1 = -1, b2 = -1, s1 = 0, s2 = 0; const sated = this.sated(me);
     // the two best candidates, then whether they can be seen
-    for (let i = 0; i < near.length; i++) { const g = near[i], dy = g.y - p.y; if (dy < -1.6 || dy > 2.2) continue; const dx = g.x - p.x, dz = g.z - p.z, d = Math.sqrt(dx * dx + dz * dz); if (d > 2.6 && Math.abs(wrapAngle(Math.atan2(-dx, -dz) - me.yaw)) > 1.15 && g.id !== keep || this.no.includes(g.id)) continue; const v = worthTo(n, me, g.item); if (v < least) continue; const q = v / (d + 3.5) * (g.id === keep ? 1.5 : 1); if (q > s1) { s2 = s1; b2 = b1; s1 = q; b1 = i; } else if (q > s2) { s2 = q; b2 = i; } }
+    for (let i = 0; i < near.length; i++) { const g = near[i], dy = g.y - p.y; if (dy < -1.6 || dy > 2.2) continue; const dx = g.x - p.x, dz = g.z - p.z, d = Math.sqrt(dx * dx + dz * dz); if (d > 2.6 && Math.abs(wrapAngle(Math.atan2(-dx, -dz) - me.yaw)) > 1.15 && g.id !== keep || this.no.includes(g.id) || sated && kindOf(g.item.id) === 'weapon') continue; const v = worthTo(n, me, g.item); if (v < least) continue; const q = v / (d + 3.5) * (g.id === keep ? 1.5 : 1); if (q > s1) { s2 = s1; b2 = b1; s1 = q; b1 = i; } else if (q > s2) { s2 = q; b2 = i; } }
     for (const b of [b1, b2]) { if (b < 0 || this.item >= 0) continue; const g = near[b]; if (g.id !== keep && !(o.office.ray() && m.world.clear(eye, setV(o.a, g.x, g.y + 0.14, g.z)))) continue; this.item = g.id; this.worth = worthTo(n, me, g.item); setV(this.at, g.x, g.y, g.z); top = b === b1 ? s1 : s2; }
-    for (const c of m.crates.values()) { if (c.falling || this.no.includes(c.id)) continue; const d = Math.hypot(c.x - p.x, c.z - p.z); if (d > (c.kind === 'supply' ? 60 : 38) || Math.abs(c.y - p.y) > 4) continue; let v = 0; for (const s of c.items) v = Math.max(v, worthTo(n, me, s)); if (v < Math.max(least, 7)) continue; const q = (v + 12) / (d + 3.5) * (c.id === held ? 1.5 : 1); if (q <= top || c.id !== held && (!o.office.ray() || !m.world.clear(eye, setV(o.a, c.x, c.y + 0.5, c.z)))) continue; top = q; this.item = -1; this.crate = c.id; this.worth = v; setV(this.at, c.x, c.y, c.z); }
+    for (const c of m.crates.values()) { if (c.falling || this.no.includes(c.id)) continue; const d = Math.hypot(c.x - p.x, c.z - p.z); if (d > (c.kind === 'supply' ? 60 : 38) || Math.abs(c.y - p.y) > 4) continue; let v = 0; for (const s of c.items) if (!sated || kindOf(s.id) !== 'weapon') v = Math.max(v, worthTo(n, me, s)); if (v < Math.max(least, 7)) continue; const q = (v + 12) / (d + 3.5) * (c.id === held ? 1.5 : 1); if (q <= top || c.id !== held && (!o.office.ray() || !m.world.clear(eye, setV(o.a, c.x, c.y + 0.5, c.z)))) continue; top = q; this.item = -1; this.crate = c.id; this.worth = v; setV(this.at, c.x, c.y, c.z); }
     if (this.item !== keep) this.tried = 0; return this.item >= 0 || this.crate >= 0;
   }
+  /** long guns swapped for others here, and where: what lies on the floor always looks a little better */ private swaps = 0; private swapX = 0; private swapZ = 0;
+  private sated(me: Pawn) { if (this.swaps && Math.hypot(me.pos.x - this.swapX, me.pos.z - this.swapZ) > 25) this.swaps = 0; return this.swaps > 2 && !!me.inv.weapons[0] && !!me.inv.weapons[1]; }
+  /** the thing last reached for; how often in a row it was another one while the last still lay there */ private last = -1; private vain = 0;
   /** Goes to the thing found by scan and takes it. */
   fetch(o: Mind, hurry: boolean) {
     const { me, m, now, legs } = o, p = me.pos, t = this.at, d = Math.hypot(t.x - p.x, t.z - p.z), reach = this.crate >= 0 ? 2.7 : 2.1; o.mood = 'fetch';
     if (d < reach && Math.abs(t.y - p.y) < 1.5) {
       o.face(t.x, t.y, t.z); if (d > 1.1 && !legs.failed) { legs.go(t.x, t.y, t.z, 0.9); legs.step(false); if (o.gait === 'sprint') o.gait = 'walk'; } else o.gait = 'still'; if (now < this.nextPick || me.busy.k === 'heal') return; const id = this.item, kind = id >= 0 ? m.items.get(id)?.item : null, box = this.crate >= 0 ? m.crates.get(this.crate) : null; let s: Stack | null = kind ?? null, at = -1;
-      if (box) { let v = 0; for (let i = 0; i < box.items.length; i++) { const q = worthTo(o.n, me, box.items[i]); if (q > v) { v = q; at = i; } } if (at < 0) { this.refuse(box.id); this.crate = -1; return; } s = box.items[at]; } if (!s) { this.item = -1; return; }
-      if (this.tried++ > 5) { this.refuse(box ? box.id : id); this.item = this.crate = -1; this.tried = 0; return; }
-      if (kindOf(s.id) === 'weapon' && WEAPON_INFO[s.id as WeaponId].cls !== 'pistol') { const g = me.inv.weapons; if (g[0] && g[1]) { const k = worst(o.n, me); if (me.held !== k) { o.act({ k: 'hold', slot: k }); this.nextPick = now + 0.12; return; } } }
+      if (box) { let v = 0; const sated = this.sated(me); for (let i = 0; i < box.items.length; i++) { const q = sated && kindOf(box.items[i].id) === 'weapon' ? 0 : worthTo(o.n, me, box.items[i]); if (q > v) { v = q; at = i; } } if (at < 0) { this.refuse(box.id); this.crate = -1; return; } s = box.items[at]; } if (!s) { this.item = -1; return; }
+      if (id >= 0) { if (this.last >= 0 && this.last !== id && m.items.has(this.last)) this.vain++; else if (this.last >= 0 && !m.items.has(this.last)) this.vain = 0; this.last = id; } else this.vain = 0;
+      if (this.tried++ > 5 || this.vain > 4) { this.refuse(box ? box.id : id); this.item = this.crate = this.last = -1; this.tried = 0; return; }
+      if (kindOf(s.id) === 'weapon' && WEAPON_INFO[s.id as WeaponId].cls !== 'pistol') { const g = me.inv.weapons; if (g[0] && g[1]) { const k = worst(o.n, me); if (me.held !== k) { o.act({ k: 'hold', slot: k }); this.nextPick = now + 0.12; return; } this.swaps++; this.swapX = p.x; this.swapZ = p.z; } }
       if (box) { o.act({ k: 'take', crate: box.id, index: at }); this.tried = 0; } else o.act({ k: 'pickup', id }); this.nextPick = now + o.r.range(PACE.pick[0], PACE.pick[1]); this.scanAt = Math.min(this.scanAt, now + 0.08); this.lastPick = now; this.bare = 0; return;
     }
     legs.go(t.x, t.y, t.z, 1); if (legs.failed || legs.done) {   // no way there, or the way ends short of it: behind a counter, say
@@ -75,6 +81,8 @@ export class Loot {
   /** Drops a house that will not be inside the next circle. */
   onlyInside(o: Mind): boolean { if (this.area && timeAt(o.m, this.area.x, this.area.z) >= 1e8) return true; this.area = null; return this.pickArea(o, 800, true); }
   enter(a: Area) { this.area = a; this.done.fill(0); this.spot = -1; this.bare = 0; }
+  /** Forgets a house that the circle is about to leave outside. */
+  outside(o: Mind) { if (this.area && timeAt(o.m, this.area.x, this.area.z) < 1e8) this.leave(); }
   leave() { if (this.area) this.searched[this.area.id] = 1; this.area = null; this.spot = -1; }
   /** Goes from room to room. False when there is nothing left to search. */
   search(o: Mind, hurry: boolean): boolean {

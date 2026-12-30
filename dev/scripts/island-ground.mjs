@@ -1,0 +1,11 @@
+// Does the drawn ground have the right colour? Two pictures at the spot once reported as white (the camera was 3 cm under the land), a map of 16 squares from above, and whether the player's camera ever dips under the ground.
+//   node dev/run.mjs dev/scripts/island-ground.mjs --out verification/ground --size 1024x1024
+export default async ({ ready, ev, shot, wait, log, ok }) => {
+  await ready(); await ev(`br.begin({start:'ground',cycle:false,hour:12.5});0`); await wait(400);
+  await ev(`window.cc=Object.assign(document.createElement('canvas'),{width:1600,height:500});cc.x=cc.getContext('2d');window.put=(X,Y,W,H,t)=>{const s=br.stage,d=s.renderer.domElement,q=Math.min(d.width/W,d.height/H);s.renderer.render(s.scene,s.camera);cc.x.drawImage(d,(d.width-W*q)/2,(d.height-H*q)/2,W*q,H*q,X,Y,W,H);cc.x.font='20px sans-serif';cc.x.fillStyle='#000';cc.x.fillText(t,X+8,Y+24)};0`);
+  const fs = await import('node:fs'), save = async n => fs.writeFileSync(`${process.env.BR_OUT}/${n}.png`, Buffer.from(await ev(`cc.toDataURL('image/png').split(',')[1]`), 'base64'));
+  const g = await ev('br.world.ground(43,208)'); for (const [i, y] of [[0, 8.35 + 1.7], [1, g + 0.15]]) { await ev(`br.look([43,${y},208],[88,${y + 3},212],60);0`); await wait(400); await ev(`put(${i * 800},0,800,500,'camera ${(y - g).toFixed(2)} m above the ground')`); } await save('white-spot');
+  await ev(`cc.width=cc.height=2048;0`); for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) { const x = i * 512 - 768, z = j * 512 - 768; await ev(`br.stage.sky.fog=0;br.look([${x},700,${z + 0.5}],[${x},0,${z}],${2 * Math.atan(256 / 690) * 180 / Math.PI});0`); await wait(350); await ev(`br.stage.sky.fog=0;put(${i * 512},${j * 512},512,512,'${x},${z}')`); } await save('from-above');
+  // the player's own camera, a bot at the wheel: how close to the ground does it come?
+  await ev(`br.look(null);br.autopilot();br.rig.firstPerson=br.settings.firstPerson=false;window.low=[9,0,0];{const o=requestAnimationFrame,f=()=>{const c=br.stage.camera.position,d=c.y-br.world.ground(c.x,c.z);if(d<low[0])low=[d,c.x,c.z];o(f)};o(f)}br.speed=3;0`); await wait(25000); const low = await ev('low'); ok(low[0] > 0.05, `the player's camera stays above the land: at least ${low[0].toFixed(2)} m, at ${low[1] | 0},${low[2] | 0}`);
+};

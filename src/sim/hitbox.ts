@@ -3,6 +3,7 @@ import { v3, type Vec3 } from '../shared/math.ts';
 import type { HitPart, Pawn, RayHit } from '../shared/types.ts';
 import { aimDir, eyeOf } from './body.ts';
 import type { Match } from './match.ts';
+import { rayHit } from './vehicleHits.ts';
 /** part, then two ends as [forward, up] from pos along the way the body faces, then the radius. */
 export type Part = readonly [HitPart, number, number, number, number, number];
 export const SHAPES: Record<'stand' | 'crouch' | 'prone' | 'swim' | 'fall' | 'sit' | 'roll', readonly Part[]> = {
@@ -52,13 +53,13 @@ const e = v3(), d = v3(), rh: RayHit = { t: 0, x: 0, y: 0, z: 0, nx: 0, ny: 0, n
 /** The point a shot fired right now would reach (no spread, no drop), into `out`. Returns the id of the person there or -1.
  *  Third person: keep the camera over the shoulder but turn it to look at this point (ease the distance). The crosshair in the middle of the screen is then always true. */
 export function aimPoint(m: Match, p: Pawn, out: Vec3, max = 400): number {
-  eyeOf(p, e); aimDir(p, d); let t = max; if (m.world.raycast(e, d, max, rh, SIGHT)) t = rh.t; const who = sweepPawns(m, e.x, e.y, e.z, d.x, d.y, d.z, t, p.id) ? swept.who : -1; if (who >= 0) t = swept.t;
-  out.x = e.x + d.x * t; out.y = e.y + d.y * t; out.z = e.z + d.z * t; return who;
+  eyeOf(p, e); aimDir(p, d); let t = max; if (m.world.raycast(e, d, max, rh, SIGHT)) t = rh.t; const who = sweepPawns(m, e.x, e.y, e.z, d.x, d.y, d.z, t, p.id) ? swept.who : -1; if (who >= 0) t = swept.t; const car = rayHit(m, e.x, e.y, e.z, d.x, d.y, d.z, t); if (car < t) t = car;
+  out.x = e.x + d.x * t; out.y = e.y + d.y * t; out.z = e.z + d.z * t; return car <= t ? -1 : who;
 }
 const SIGHT = { sight: true };
 /** The other way round: which yaw and pitch make the shot land on what a camera at `from` sees along `dir`. */
 export function aimAngles(m: Match, p: Pawn, from: Vec3, dir: Vec3, out: { yaw: number; pitch: number }, max = 400) {
-  let t = max; if (m.world.raycast(from, dir, max, rh, SIGHT)) t = rh.t; if (sweepPawns(m, from.x, from.y, from.z, dir.x, dir.y, dir.z, t, p.id)) t = swept.t; eyeOf(p, e);
+  let t = max; if (m.world.raycast(from, dir, max, rh, SIGHT)) t = rh.t; if (sweepPawns(m, from.x, from.y, from.z, dir.x, dir.y, dir.z, t, p.id)) t = swept.t; t = Math.min(t, rayHit(m, from.x, from.y, from.z, dir.x, dir.y, dir.z, t)); eyeOf(p, e);
   const x = from.x + dir.x * t - e.x, y = from.y + dir.y * t - e.y, z = from.z + dir.z * t - e.z; out.yaw = Math.atan2(-x, -z); out.pitch = Math.atan2(y, Math.hypot(x, z)); return out;
 }
 /** Middle of a part of someone, to aim at. */

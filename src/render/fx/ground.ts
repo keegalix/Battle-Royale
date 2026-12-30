@@ -23,7 +23,7 @@ export class Marks {
 
 const RN = 10;
 /** how high the waves of src/render/water.ts stand at a place, for waves of 1 m. A ring that stays flat would be under water half of the time */
-const wave = (x: number, z: number, t: number) => Math.sin(x * 0.19 + t * 0.9) * 0.5 + Math.sin(z * 0.23 - t * 0.75 + x * 0.07) * 0.5 + Math.sin((x + z) * 0.41 + t * 1.3) * 0.28;
+export const wave = (x: number, z: number, t: number) => Math.sin(x * 0.19 + t * 0.9) * 0.5 + Math.sin(z * 0.23 - t * 0.75 + x * 0.07) * 0.5 + Math.sin((x + z) * 0.41 + t * 1.3) * 0.28;
 /** Rings that widen and fade: ripples, and the wave in the dust round a blast. */
 export class Rings {
   private it: Instances; private s: Float32Array; private n = 0; private amb = { value: null as THREE.Color | null };

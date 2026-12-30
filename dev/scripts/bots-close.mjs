@@ -1,0 +1,7 @@
+// Behind the shoulder: somebody badly hurt who reloads, hides and heals; then somebody running for a supply crate. SEED, LEVEL.
+export default async ({ ready, ev, wait, record, until, log, ok }) => {
+  await ready(); await ev(`br.begin({seed:${+(process.env.SEED ?? 5)},difficulty:'${process.env.LEVEL ?? 'regular'}',hour:15,cycle:false,spectate:true});br.speed=6;0`);
+  const pick = (js, ms, what) => until(`(()=>{const m=br.match,b=m.brains.find(b=>b&&m.pawns[b.o.me.id].state==='ground'&&(${js})(b,m.pawns[b.o.me.id],m));if(!b)return 0;br.watching=b.o.me.id;return b.o.me.id+1})()`, ms, what).catch(() => 0), say = () => ev(`(()=>{const m=br.match,p=m.pawns[br.watching],b=m.brains[p.id];return m.time.toFixed(0)+' s '+p.name+' '+b.mood+' '+b.errand.role+' '+p.state+' health '+p.health.toFixed(0)+' busy '+p.busy.k})()`).then(log);
+  for (let i = 0; i < 2; i++) { const got = await pick(`(b,p,m)=>m.time>${90 + i * 40}&&b.mood==='cover seek'&&p.health<70`, 60000, 'someone hurt'); await ev('br.speed=1;0'); if (got) { await say(); await record('heal' + i, () => wait(13000), 16); await say(); } else log('nobody hurt was found'); await ev('br.speed=6;0'); }
+  const got = await pick(`(b,p,m)=>{const d=b.o.office.drop;return d&&b.errand.role==='run'&&Math.hypot(p.pos.x-d.x,p.pos.z-d.z)<55&&m.crates.get(d.id)&&!m.crates.get(d.id).falling}`, 100000, 'a runner'); await ev('br.speed=1;0'); if (got) { await say(); await record('runner', () => wait(16000), 16); await say(); } else log('no runner'); ok(true, 'filmed');
+};

@@ -6,27 +6,35 @@ import { RARITY_COLOR, WEAPONS } from '../shared/items.ts';
 import { RARITY } from '../sim/lootTables.ts';
 import { Batch } from './models/batch.ts';
 import { carried, newPlace, turned } from './models/frames.ts';
+import { pixelRing } from './models/ring.ts';
 import { cargoChute, deathCrate, EVERY_ITEM, itemGeo, puff, supplyCrate } from './models/loot.ts';
 
 const NEAR = 62, FAR = 72; // m: loot shrinks away between these two
+const FULL = 14, SLACK = 1.07, WIDE = Math.tan(35 * Math.PI / 180); // every detail within this many metres, times the zoom (1 at a field of view of 70 degrees); it is kept until a little further out, so that nothing flickers between two versions
 const MAX = 420, EACH = 0.2 /* s between two looks at what lies near */, BOXES = 160 /* m: boxes of the fallen are drawn this far */, PUFFS = 16, COLUMN = 15 /* s a puff of smoke lasts */;
 /** what is remembered of a crate from the sky */
 interface Drop { y: number; was: number; tick: number; landed: number; opened: number }
 
 export function createItems(stage: Stage, _world: World): Layer {
-  const loot = new Batch(EVERY_ITEM.map(id => [id, itemGeo(id)] as [string, THREE.BufferGeometry]), MAX), big = new Batch([['death', deathCrate()], ['supply', supplyCrate()], ['chute', cargoChute()]], 40), smoke = new Batch([['puff', puff()]], PUFFS * 6);
-  loot.mesh.receiveShadow = true; big.mesh.castShadow = big.mesh.receiveShadow = true; stage.scene.add(loot.mesh, big.mesh, smoke.mesh);
+  const loot = new Batch(EVERY_ITEM.flatMap(id => [[id, itemGeo(id)], [id + ' far', itemGeo(id, true)]] as [string, THREE.BufferGeometry][]), MAX), big = new Batch([['death', deathCrate()], ['supply', supplyCrate()], ['chute', cargoChute()]], 40), smoke = new Batch([['puff', puff()]], PUFFS * 6);
+  loot.mesh.receiveShadow = true; big.mesh.castShadow = big.mesh.receiveShadow = true; loot.mesh.name = 'loot'; big.mesh.name = 'crates'; smoke.mesh.name = 'crate smoke'; stage.scene.add(loot.mesh, big.mesh, smoke.mesh);
   const flat = (g: THREE.BufferGeometry, opacity: number) => { const m = new THREE.InstancedMesh(g, stage.unlit(new THREE.MeshBasicMaterial({ transparent: true, opacity, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), 1), MAX); m.setColorAt(0, new THREE.Color()); m.frustumCulled = false; m.count = 0; m.renderOrder = 2; stage.scene.add(m); return m; };
-  const ring = flat(new THREE.RingGeometry(0.86, 1, 24).rotateX(-Math.PI / 2), 0.8), star = new THREE.BufferGeometry(); { const o: number[] = [], k = 0.13; for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2, b = a + Math.PI / 4, c = a - Math.PI / 4; o.push(0, 0, 0, Math.sin(c) * k, Math.cos(c) * k, 0, Math.sin(a), Math.cos(a), 0, 0, 0, 0, Math.sin(a), Math.cos(a), 0, Math.sin(b) * k, Math.cos(b) * k, 0); } star.setAttribute('position', new THREE.Float32BufferAttribute(o, 3)); }
+  const ring = pixelRing(flat(new THREE.PlaneGeometry(2.04, 2.04).rotateX(-Math.PI / 2), 0.8), 0.86, 1), star = new THREE.BufferGeometry(); { const o: number[] = [], k = 0.13; for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2, b = a + Math.PI / 4, c = a - Math.PI / 4; o.push(0, 0, 0, Math.sin(c) * k, Math.cos(c) * k, 0, Math.sin(a), Math.cos(a), 0, 0, 0, 0, Math.sin(a), Math.cos(a), 0, Math.sin(b) * k, Math.cos(b) * k, 0); } star.setAttribute('position', new THREE.Float32BufferAttribute(o, 3)); }
   const glint = flat(star, 0.95); (glint.material as THREE.Material).side = THREE.DoubleSide;
-  const key = new Map(EVERY_ITEM.map(id => [id, loot.key(id)])), tone = new Map(EVERY_ITEM.map(id => [id, new THREE.Color(RARITY_COLOR[RARITY[id]])])), pale = new Map([...tone].map(([id, c]) => [id, c.clone().lerp(new THREE.Color('#ffffff'), 0.55)])), wide = new Map(EVERY_ITEM.map(id => [id, (WEAPONS as readonly string[]).includes(id) ? 0.5 : id.startsWith('pack') || id.startsWith('vest') ? 0.42 : 0.27]));
+  glint.name = 'loot glints'; ring.name = 'loot rings'; const key = new Map(EVERY_ITEM.map(id => [id, loot.key(id)])), wideOf = new Float32Array(MAX), kind = new Uint16Array(MAX), full = new Uint8Array(4096) /* by number: drawn in full last time */, frustum = new THREE.Frustum(), view = new THREE.Matrix4(), ball = new THREE.Sphere(), tone = new Map(EVERY_ITEM.map(id => [id, new THREE.Color(RARITY_COLOR[RARITY[id]])])), pale = new Map([...tone].map(([id, c]) => [id, c.clone().lerp(new THREE.Color('#ffffff'), 0.55)])), wide = new Map(EVERY_ITEM.map(id => [id, (WEAPONS as readonly string[]).includes(id) ? 0.5 : id.startsWith('pack') || id.startsWith('vest') ? 0.42 : 0.27]));
   const here: GroundItem[] = [], p = newPlace(), m = new Float32Array(16), drops = new Map<number, Drop>(), DEATH = big.key('death'), SUPPLY = big.key('supply'), CHUTE = big.key('chute'), PUFF = smoke.key('puff'), BOX = [0.35, 0.4, 0.27], tint = [1, 1, 1]; let wait = 0, size = 0;
   const sized = (s: number, sy = s) => { for (let i = 0; i < 3; i++) { m[i] *= s; m[4 + i] *= sy; m[8 + i] *= s; } };
   function lay(f: Frame) { // everything lying near, put down again a few times a second
     const e = f.eye; f.match.itemsNear(e.x, e.z, FAR, here); loot.begin(); const R = ring.instanceMatrix.array as Float32Array, C = ring.instanceColor!.array as Float32Array; let n = 0;
     for (let i = 0; i < here.length && n < MAX; i++) { const g = here[i], id = g.item.id, k = key.get(id); if (k === undefined) continue; const d = Math.hypot(g.x - e.x, g.y - e.y, g.z - e.z), s = Math.min(1, (FAR - d) / (FAR - NEAR)); if (s <= 0.02) continue;
-      turned(p, 0, g.yaw, 0); p.x = g.x; p.y = g.y; p.z = g.z; carried(p, 0, 0.012, 0, m); sized(s * 1.12); loot.put(k, m); const o = n * 16, w = wide.get(id)! * s; R.fill(0, o, o + 16); R[o] = R[o + 5] = R[o + 10] = w; R[o + 12] = g.x; R[o + 13] = g.y + 0.02; R[o + 14] = g.z; R[o + 15] = 1; tone.get(id)!.toArray(C, n * 3); here[n++] = g; }
+      turned(p, 0, g.yaw, 0); p.x = g.x; p.y = g.y; p.z = g.z; carried(p, 0, 0.012, 0, m); sized(s * 1.12); loot.put(k, m); kind[n] = k; const o = n * 16, w = wide.get(id)! * s; wideOf[n] = w * 1.7; R.fill(0, o, o + 16); R[o] = R[o + 5] = R[o + 10] = w; R[o + 12] = g.x; R[o + 13] = g.y + 0.02; R[o + 14] = g.z; R[o + 15] = 1; tone.get(id)!.toArray(C, n * 3); here[n++] = g; }
     here.length = n; loot.end(); ring.count = n; ring.instanceMatrix.needsUpdate = ring.instanceColor!.needsUpdate = true; ring.visible = n > 0;
+  }
+  /** what of it is in the picture right now, and in which version. Every picture, so that nothing is missing after a quick turn, and a scope brings the detail back at once */
+  function look(f: Frame) {
+    const cam = stage.camera, e = f.eye, zoom = Math.tan(cam.fov * Math.PI / 360) / WIDE; frustum.setFromProjectionMatrix(view.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); loot.pick();
+    for (let i = 0; i < here.length; i++) { const g = here[i]; ball.center.set(g.x, g.y + 0.3, g.z); ball.radius = wideOf[i] + 0.35; if (!frustum.intersectsSphere(ball)) continue; const dx = g.x - e.x, dy = g.y - e.y, dz = g.z - e.z, d = Math.sqrt(dx * dx + dy * dy + dz * dz) * zoom, q = g.id & 4095, near = d < FULL * (full[q] ? SLACK : 1); full[q] = near ? 1 : 0; loot.show(i, near ? kind[i] : kind[i] + 1); }
+    loot.shown();
   }
   function sparkle(f: Frame) { // a small star that opens and closes above each thing, and a halo at night
     const c = f.stage.camera.matrixWorld.elements, G = glint.instanceMatrix.array as Float32Array, C = glint.instanceColor!.array as Float32Array, e = f.eye, glow = stage.glow; let n = 0;
@@ -48,6 +56,6 @@ export function createItems(stage: Stage, _world: World): Layer {
   }
   return {
     reset() { drops.clear(); wait = 0; },
-    update(f: Frame) { wait -= f.dt; if (wait <= 0 || size !== f.match.items.size) { wait = EACH; size = f.match.items.size; lay(f); } sparkle(f); crates(f); },
+    update(f: Frame) { wait -= f.dt; if (wait <= 0 || size !== f.match.items.size) { wait = EACH; size = f.match.items.size; lay(f); } look(f); sparkle(f); crates(f); },
   };
 }

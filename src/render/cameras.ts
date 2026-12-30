@@ -7,8 +7,10 @@ import type { MatchState, Pawn, PawnState, RayHit, World } from '../shared/types
 import type { Settings } from '../shared/view.ts';
 import { eyeHeight, weaponOf } from '../sim/body.ts';
 import { swept, sweepPawns } from '../sim/hitbox.ts';
+import { rayHit } from '../sim/vehicleHits.ts';
 import type { Match } from '../sim/match.ts';
 import { tuned } from '../sim/weaponStats.ts';
+import { createDriveCamera } from './driveCamera.ts';
 import { leavesOf } from './motion/leaves.ts';
 import { between, betweenAngle, bump, ease, near, setStepped, spring, springTo, stepped, toward } from './motion/ease.ts';
 
@@ -27,7 +29,7 @@ export const seeThrough = { value: new THREE.Vector4() };
 const NEAR_WALL = 0.16 /* m kept between camera and wall */, REST = { back: 2.7, right: 0.52, up: 0.16 }, SIDE = 0.16 /* m more to the side */, TIGHT = { back: 1.45, right: 0.46, up: 0.1 } /* aiming */;
 /** The view when a wall is right behind: comes in between these distances from the head, and stands so far back at most, to the right and up; m kept to the wall behind. */
 const CLOSE = { from: 0.5, to: 1.15, back: 0.5, right: 0.26, up: 0.2, wall: 0.07 };
-/** Views by state. FOR THE LATER AGENT: plane, freefall, chute and vehicle are plain follow cameras; change them here, or set `first` and handle the eye in `eyeOfVehicle`. Every number is eased, so switching never jumps. */
+/** Views by state. Plane, freefall and chute are plain follow cameras; the one for driving is in driveCamera.ts. Every number is eased, so switching never jumps. */
 const VIEWS: Record<Exclude<PawnState, 'ground'>, View> = {
   swim: { back: 3, right: 0.35, up: 0.45, eye: EYE.swim, first: true },
   plane: { back: 24, right: 0, up: 5, eye: 2, first: false },
@@ -44,7 +46,7 @@ const PLACES = [[1, 1, 0, 0], [1, 1, 0.5, 0.12], [0.55, 1, 0, 0.26], [0.55, 1, 0
 const FEEL = [[0.07, 0.12], [0.16, 0.34], [0.3, 0.62], [0.5, 0.88]] as const;
 
 export function createCameraRig(world: World): CameraRig {
-  const leaves = leavesOf(world.trees), cost = new Float64Array(PLACES.length);
+  const leaves = leavesOf(world.trees), drive = createDriveCamera(world), cost = new Float64Array(PLACES.length);
   const hit: RayHit = { t: 0, x: 0, y: 0, z: 0, nx: 0, ny: 0, nz: 0, surface: 'grass', what: 'ground' }, SIGHT = { sight: true }, o = v3(), d = v3(), aim = v3(), more = v3(), look = new THREE.Matrix4(), UP = new THREE.Vector3(0, 1, 0), tgt = new THREE.Vector3(), view: View = { ...VIEWS.swim };
   const yaw = stepped(), pitch = stepped(), kickYaw = stepped(), kickPitch = stepped(), ads = stepped(), eye = spring(1.65), back = spring(REST.back), right = spring(REST.right), up = spring(REST.up), dip = spring(), wide = spring(), roll = spring(), arm = spring(1);
   let wish = false, who = -1, tick = -1, inEyes = 0, aimed = 0, mag = 1, glass = 0, held = 0, offY = 0, slope = 0, lastY = 0, ground = true, wet = false, fallV = 0, inv = 0.02, rollSide = 1, side = 0, spot = 0, turnOf = 0, settled = 0;
@@ -116,15 +118,15 @@ export function createCameraRig(world: World): CameraRig {
         const q = snap ? 1 : 1 - Math.exp(-16 * dt); more.x += (mr - more.x) * q; more.y += (mu - more.y) * q; more.z += (mb - more.z) * q;
         if (near1 > 0 || Math.abs(more.x) + Math.abs(more.y) + Math.abs(more.z) > 0.002) { const x = cx + rx * more.x - ax * more.z - X, y = cy + more.y - base, z = cz + rz * more.x - az * more.z - Z, l = Math.hypot(x, y, z) || 1, f = Math.min(1, (free(X, base, Z, x / l, y / l, z / l, l, 0) + NEAR_WALL - CLOSE.wall) / l); cx = X + x * f; cy = base + y * f; cz = Z + z * f; }
       } else { arm.x = 1; arm.v = 0; }
-      cam.position.set(lerp(cx, X, inEyes), lerp(cy, eyeY, inEyes), lerp(cz, Z, inEyes));
+      cam.position.set(lerp(cx, X, inEyes), lerp(cy, eyeY, inEyes), lerp(cz, Z, inEyes)); if (me.state !== 'vehicle') drive.clear(cam, m, a, dt, 1 - inEyes, -1, snap); // never inside a car beside you
 
       // ---- look at the point a shot would reach, as seen from the true eye. The distance is eased, not the direction: turning is never late
-      dirFrom(vy + kY, vp + kP, aim); const sy = Y + (me.state === 'ground' ? eyeHeight(me) : eye.x), most = lerp(0.55, 0.1, inEyes); o.x = X; o.y = sy; o.z = Z; let far = 400, someone = false; if (me.state === 'ground' && !roll01) { if (world.raycast(o, aim, far, hit, SIGHT)) far = hit.t; if (sweepPawns(m as Match, X, sy, Z, aim.x, aim.y, aim.z, far, me.id)) { far = swept.t; someone = true; } }
-      const q = Math.min(most, 1 / Math.max(0.5, far)); inv = snap ? q : Math.min(most, near(inv, q, someone ? 20 : 10, dt)); const D = 1 / inv; tgt.set(X + aim.x * D, sy + aim.y * D, Z + aim.z * D); look.lookAt(cam.position, tgt, UP); cam.quaternion.setFromRotationMatrix(look); if (Math.abs(roll.x) > 1e-4) cam.rotateZ(roll.x * lerp(0.35, 1, inEyes));
+      dirFrom(vy + kY, vp + kP, aim); const sy = Y + (me.state === 'ground' ? eyeHeight(me) : eye.x), most = lerp(0.55, 0.1, inEyes); o.x = X; o.y = sy; o.z = Z; let far = 400, someone = false; if (me.state === 'ground' && !roll01) { if (world.raycast(o, aim, far, hit, SIGHT)) far = hit.t; if (sweepPawns(m as Match, X, sy, Z, aim.x, aim.y, aim.z, far, me.id)) { far = swept.t; someone = true; } const car = rayHit(m as Match, X, sy, Z, aim.x, aim.y, aim.z, far); if (car < far) { far = car; someone = true; } }
+      const q = Math.min(most, 1 / Math.max(0.5, far)); inv = snap ? q : Math.min(most, near(inv, q, someone ? 20 : 10, dt)); const D = 1 / inv; tgt.set(X + aim.x * D, sy + aim.y * D, Z + aim.z * D); look.lookAt(cam.position, tgt, UP); cam.quaternion.setFromRotationMatrix(look); if (Math.abs(roll.x) > 1e-4) cam.rotateZ(roll.x * lerp(0.35, 1, inEyes)); drive.update(cam, m, me, a, dt, vy, vp, inEyes, snap); // takes over while driving, and on the way in and out
 
       // ---- lens
       rig.zoom = Math.pow(1 + (mag - 1) * lerp(0.8, 1, Math.max(glass, inEyes)), e); springTo(wide, i.sprint && me.ads < 0.05 && me.grounded && Math.hypot(me.vel.x, me.vel.z) > 5 ? 0.05 : 0, 7, dt);
-      const fov = Math.atan(Math.tan(s.fov * Math.PI / 360) * (1 + wide.x) / rig.zoom) * 360 / Math.PI; if (Math.abs(cam.fov - fov) > 1e-4) { cam.fov = fov; cam.updateProjectionMatrix(); }
+      const fov = Math.atan(Math.tan(s.fov * Math.PI / 360) * (1 + wide.x + drive.wide) / rig.zoom) * 360 / Math.PI; if (Math.abs(cam.fov - fov) > 1e-4) { cam.fov = fov; cam.updateProjectionMatrix(); }
       const near2 = Math.hypot(cam.position.x - X, cam.position.y - eyeY, cam.position.z - Z); seeThrough.value.set(X, eyeY, Z, (me.state === 'ground' || me.state === 'swim') && inEyes < 0.5 ? 1 : 0); ownBody.id = me.id; ownBody.borrowed = glide < 0.5; ownBody.solid = me.state === 'ground' || me.state === 'swim' ? smooth(0.2, 0.27, near2) : 1;
     },
   };

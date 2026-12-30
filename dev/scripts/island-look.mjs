@@ -1,5 +1,7 @@
 // Pictures of the island. LOOK=name,name picks views, HOURS=12.5,17,22.6 the times. node dev/run.mjs dev/scripts/island-look.mjs
 const VIEWS = {
+  // along streets, from the driving line
+  lane1: [[361, 14, -340], [378, 11.5, -245], 65], lane2: [[172, 14, -245], [300, 11, -262], 65], lane3: [[575, 6.5, 451], [660, 3.5, 451], 65], laneTown: [[20, 21, -612], [110, 18, -612], 65], nave: [[402, 28, -526], [412, 26.5, -488], 65], gate: [[652, 24, -552], [632, 21, -562], 70], gateW: [[500, 24, -668], [522, 21, -660], 70],
   // close up, where parts meet
   ironEnd: [[-24, 15, -232], [-40, 11, -218], 65], stoneEnd: [[-32, 12, 126], [-48, 7, 116], 65], concreteEnd: [[120, 11, 806], [138, 6, 786], 65], footEnd: [[-36, 13, -52], [-22, 9, -59], 65], trussEnd: [[160, 10, 466], [148, 6, 452], 65],
   ironZ: [[-33, 13, -226], [-38, 11.4, -219.5], 60], railZ: [[158, 8.4, 462], [154, 6.6, 458], 65], footZ: [[-31, 11, -53], [-26, 9.6, -57.5], 60],
