@@ -1,0 +1,2 @@
+import { range, save } from './fx-lib.mjs';
+export default async api => { const { ev } = api, t = Date.now(); await range(api); console.log('ready', Date.now() - t, await ev('JSON.stringify([R, br.info()])')); await ev(`view(true); sheetOf(6, 3); 0`); for (const g of ['falcon', 'marsh', 'condor']) await ev(`(async () => { at(R.x, R.y, R.z, 0, 0); gun('${g}', {}, 'single'); await shoot('${g}', [0, 4]); })()`); await save(api, 'try'); };

@@ -1,0 +1,22 @@
+# `npm run dist` → dist/Battle Royale-<version>-arm64.dmg. Set up the same way as RC Flight Sim.
+appId: com.khkstudios.battleroyale.mac
+productName: Battle Royale
+copyright: KHK Studios
+directories: { output: dist, buildResources: build }
+files: [out/**, package.json]
+mac:
+  target: [{ target: dmg, arch: arm64 }]
+  category: public.app-category.action-games
+  icon: build/icon.icns
+  # Ad-hoc signature: enough for this Mac. Use a Developer ID and notarize before sharing it.
+  identity: '-'
+  hardenedRuntime: false
+  minimumSystemVersion: '13.0'
+dmg:
+  title: Battle Royale
+  icon: build/icon.icns
+  contents:
+    - { x: 150, y: 190, type: file }
+    - { x: 390, y: 190, type: link, path: /Applications }
+  window: { width: 540, height: 380 }
+electronLanguages: [en, en_GB]

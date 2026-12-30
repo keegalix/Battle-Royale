@@ -1,0 +1,3 @@
+// Every type from outside: front, back, night. Environment: TYPES=house,shop to do only some, HOURS=17,22
+import { studio, whole, TYPES } from './buildings-lib.mjs';
+export default async api => { const some = process.env.TYPES?.split(',') ?? TYPES; await studio(api, 16.6); for (const [h, tag, a, up] of [[16.6, 'front', 0.65, 14], [10, 'back', 3.7, 26], [22, 'night', -0.5, 12]]) { await api.ev(`br.match.hour=${h};0`); for (const [i, t] of some.entries()) { await whole(api, t, i % 2, false, i * 3 + (+process.env.SEED || 1), a, up); await api.wait(350); await api.shot(`${t}-${tag}`, 960); } } };

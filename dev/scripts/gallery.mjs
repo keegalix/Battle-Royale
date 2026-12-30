@@ -1,0 +1,3 @@
+// Pictures from the asset viewer: node dev/gallery.mjs && node dev/run.mjs dev/scripts/gallery.mjs --app verification/gallery --out verification/gallery/shots
+export default async api => { await api.ready(); const go = async (n, js) => { await api.ev(js + ';0'); await api.wait(250); await api.shot(n); }; await go('gun', "gal.go(0,7,1.2,.2);gal.option('kit')"); await go('sniper', 'gal.go(0,10,1.9,.15)'); await go('house', 'gal.go(2,1,3.5,.3)'); await go('inside', "gal.option('cut')"); await go('office', 'gal.go(2,7,3.6,.2)'); await go('church', 'gal.go(2,14,3.4,.25)');
+  await api.pad({ b: [13] }); await api.wait(120); await api.pad({}); await api.wait(120); api.ok(await api.ev("document.getElementById('name').textContent==='Cottage'"), 'the D-pad moves on'); };

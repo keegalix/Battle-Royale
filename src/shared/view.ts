@@ -2,10 +2,11 @@
 import type * as THREE from 'three';
 import type { Vec3 } from './math.ts';
 import type { ItemId } from './items.ts';
+import type { OutfitId } from './outfits.ts';
 import type { Action, Difficulty, Intent, MatchState, Pawn, SimEvent, World } from './types.ts';
 
 export interface Settings {
-  difficulty: Difficulty; time: 'random' | 'cycle' | 'morning' | 'day' | 'golden' | 'dusk' | 'night'; dayMinutes: number;
+  difficulty: Difficulty; outfit: OutfitId; time: 'random' | 'cycle' | 'morning' | 'day' | 'golden' | 'dusk' | 'night'; dayMinutes: number;
   volume: number; /** 0..1 */ quality: 'auto' | 'low' | 'medium' | 'high'; showFps: boolean; fov: number; firstPerson: boolean;
   mouse: number; mouseAds: number; invertY: boolean; toggleAim: boolean; toggleCrouch: boolean;
   padX: number; padY: number; padAds: number; padDeadzone: number; padCurve: number; padInvertY: boolean; /** 0..1 */ aimAssist: number; rumble: boolean; padSwapSticks: boolean;
@@ -61,7 +62,7 @@ export type Screen = 'loading' | 'menu' | 'settings' | 'controls' | 'game' | 'pa
 export interface UiHost {
   settings: Settings; input: GameInput; world: World;
   start(): void; resume(): void; toMenu(): void; quit(): void; spectate(step: number): void; save(): void;
-  act(a: Action): void; canQuit: boolean;
+  act(a: Action): void; canQuit: boolean; /** menu sounds */ sound(s: 'move' | 'ok' | 'back' | 'win' | 'lose'): void;
 }
 export interface GameUi { screen: Screen; show(s: Screen): void; progress(k: number, text: string): void; update(f: Frame, prompts: Prompt[]): void; /** menus, when no match is on */ idle(dt: number): void; /** true while the game itself should not get input */ readonly modal: boolean }
 export interface GameAudio { resume(): void; update(f: Frame): void; ui(sound: 'move' | 'ok' | 'back' | 'win' | 'lose'): void; volume(v: number): void; reset?(m: MatchState): void }

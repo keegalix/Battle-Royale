@@ -80,7 +80,7 @@ export type Held = -1 | 0 | 1 | 2 | 3 | 4;
 
 /** Things done once. They are queued on the intent and cleared by the simulation. Impossible ones are ignored. */
 export type Action =
-  | { k: 'jump' } | { k: 'stance'; to: Stance } | { k: 'hold'; slot: Held } | { k: 'reload' } | { k: 'mode' } | { k: 'torch' }
+  | { k: 'jump' } | { k: 'roll' } | { k: 'melee' } | { k: 'stance'; to: Stance } | { k: 'hold'; slot: Held } | { k: 'reload' } | { k: 'mode' } | { k: 'torch' }
   | { k: 'pickup'; id: number } | { k: 'take'; crate: number; index: number } | { k: 'door'; id: number }
   | { k: 'heal'; id: HealId } | { k: 'cancel' }
   | { k: 'attach'; id: AttachmentId; slot: 0 | 1 | 2 } | { k: 'detach'; at: AttachSlot; slot: 0 | 1 | 2 }
@@ -94,7 +94,7 @@ export interface Intent {
   actions: Action[];
 }
 export interface Pawn {
-  id: number; name: string; team: number; isPlayer: boolean; skin: number;
+  id: number; name: string; team: number; isPlayer: boolean; /** look, see src/shared/outfits.ts */ skin: number;
   state: PawnState; stance: Stance; pos: Vec3; prev: Vec3; vel: Vec3;
   /** where they look. body is the way the legs face */
   yaw: number; pitch: number; body: number; grounded: boolean;
@@ -102,8 +102,11 @@ export interface Pawn {
   /** recoil added on top of yaw and pitch, for the camera and the shot */ kickYaw: number; kickPitch: number;
   health: number; /** adrenaline and drinks, 0..100: heals slowly and quickens the feet */ boost: number; /** seconds of breath left */ breath: number;
   inv: Inventory; held: Held;
-  /** what the hands are busy with */
-  busy: { k: 'none' } | { k: 'reload' | 'heal' | 'draw' | 'throw' | 'bolt'; t: number; total: number; id?: ItemId };
+  /** what the hands are busy with. t counts up to total */
+  busy: { k: 'none' } | { k: 'reload' | 'heal' | 'draw' | 'throw' | 'bolt' | 'melee'; t: number; total: number; id?: ItemId };
+  /** what the whole body is doing. t counts up to total, in seconds. yaw is the way it travels, in the world, which for a roll need not be the way they look. rise: metres climbed. Always the same object, never replaced */
+  move: { k: 'none' | 'roll' | 'vault'; t: number; total: number; yaw: number; rise: number };
+  /** 0..1 of the way to the next footstep, and the foot that lands then (0 left, 1 right). A 'step' event comes at the moment it wraps to 0 */ stride: number; foot: 0 | 1;
   torch: boolean; vehicle: number; /** index of the crouched-down seat is always 0: solo game */
   lastShot: number; lastHurt: number; lastHurtBy: number; kills: number; damage: number; place: number; diedAt: number;
   intent: Intent;
@@ -133,12 +136,14 @@ export type SimEvent =
   | { k: 'shot'; who: number; weapon: WeaponId; x: number; y: number; z: number; dx: number; dy: number; dz: number; quiet: boolean }
   | { k: 'impact'; x: number; y: number; z: number; nx: number; ny: number; nz: number; surface: Surface }
   | { k: 'hit'; who: number; by: number; part: HitPart; amount: number; armour: boolean; broke: boolean; x: number; y: number; z: number }
-  | { k: 'out'; who: number; by: number; how: WeaponId | ThrowId | 'zone' | 'fall' | 'drown' | 'vehicle' | 'explosion'; head: boolean; left: number; distance: number }
-  | { k: 'step'; who: number; surface: Surface; loud: number; x: number; y: number; z: number }
-  | { k: 'jump' | 'land' | 'splash' | 'chute' | 'exitPlane' | 'reload' | 'reloaded' | 'dry' | 'draw' | 'bolt' | 'healStart' | 'healed' | 'throw' | 'torch'; who: number; x: number; y: number; z: number }
+  | { k: 'out'; who: number; by: number; how: WeaponId | ThrowId | 'melee' | 'zone' | 'fall' | 'drown' | 'vehicle' | 'explosion'; head: boolean; left: number; distance: number }
+  | { k: 'step'; who: number; surface: Surface; /** 0..1, can be heard up to 45 m x loud */ loud: number; x: number; y: number; z: number }
+  | { /** a blow lands, or misses, at the moment of contact */ k: 'melee'; who: number; on: 'air' | 'person' | 'wall'; surface: Surface; x: number; y: number; z: number }
+  | { k: 'jump' | 'roll' | 'vault' | 'swing' | 'land' | 'splash' | 'chute' | 'exitPlane' | 'reload' | 'reloaded' | 'dry' | 'draw' | 'bolt' | 'healStart' | 'healed' | 'throw' | 'torch'; who: number; x: number; y: number; z: number }
   | { k: 'pickup'; who: number; item: ItemId; count: number; x: number; y: number; z: number }
   | { k: 'door'; id: number; open: boolean; x: number; y: number; z: number }
-  | { k: 'bounce' | 'boom' | 'smoke'; x: number; y: number; z: number }
+  | { k: 'bounce' | 'smoke'; x: number; y: number; z: number }
+  | { k: 'boom'; /** whose explosion it was, -1 for nobody's */ by?: number; x: number; y: number; z: number }
   | { k: 'zone'; phase: Zone['phase']; stage: number }
   | { k: 'supply'; what: 'plane' | 'release' | 'landed' | 'opened'; crate: number; x: number; z: number }
   | { k: 'vehicle'; what: 'enter' | 'leave' | 'crash' | 'wreck'; id: number; who: number; power: number; x: number; y: number; z: number }
@@ -147,7 +152,7 @@ export type SimEvent =
 
 export interface MatchOptions {
   seed: number; difficulty: Difficulty; /** 0-24 at the start, or null for random */ hour: number | null; /** false keeps the hour fixed */ cycle: boolean;
-  /** minutes for a whole day */ dayMinutes: number; /** 'ground' starts everyone standing on the map, for tests */ start: 'plane' | 'ground'; players?: number; /** no person playing: 50 bots */ spectate?: boolean;
+  /** minutes for a whole day */ dayMinutes: number; /** 'ground' starts everyone standing on the map, for tests */ start: 'plane' | 'ground'; players?: number; /** no person playing: 50 bots */ spectate?: boolean; /** the player's unit, index into OUTFITS. Bots get a seeded mix of all units */ outfit?: number;
 }
 export type MatchPhase = 'drop' | 'play' | 'over';
 export interface MatchState {

@@ -1,0 +1,20 @@
+// Shared by the fx-*.mjs scripts: an open place, weapons in hand, and pictures taken an exact number of frames after a shot.
+import fs from 'node:fs'; import path from 'node:path'; import { start } from './motion-lib.mjs';
+export async function range(api, o = {}) {
+  await start(api, { hour: 13, ...o }); const { ev } = api;
+  await ev(`(() => { const w = br.world, p = br.me; let best = null;
+    for (let i = 0; i < 9000 && !best; i++) { const x = ((i * 7919) % 1500) - 750, z = ((i * 104729) % 1500) - 750, y = w.ground(x, z); if (y < w.waterLevel(x, z) + 1.5) continue; let c = true; for (let k = 0; k < 8 && c; k++) { const a = k * Math.PI / 4, q = { x: x + Math.sin(a) * 9, y: y + 1.4, z: z + Math.cos(a) * 9 }; c = Math.abs(w.ground(q.x, q.z) - y) < 1 && w.clear({ x, y: y + 1.4, z }, q); } c = c && w.clear({ x, y: y + 1.6, z }, { x, y: w.ground(x, z - 60) + 1.6, z: z - 60 }); if (c) best = { x, y, z }; }
+    window.R = best; at(best.x, best.y, best.z, 0, 0);
+    window.trigger = v => { br.me.intent.fire = v > 0; }; window.sights = v => { br.me.intent.aim = v > 0; }; window.rnds = 0;
+    window.gun = (id, attach = {}, mode = 'auto') => { arm(id, attach); const g = p.inv.weapons.find(x => x); g.mode = mode; g.mag = 60; const b = br.match.body[p.id]; b.cool = b.want = b.burst = b.kickP = b.kickY = 0; };
+    window.view = first => { br.rig.firstPerson = br.settings.firstPerson = first; };
+    window.sheetOf = (n, cols, w = 2000, ratio = 0.625) => { const c = window.__c = document.createElement('canvas'); c.width = w; c.height = Math.ceil(n / cols) * w / cols * ratio; window.__s = { cols, w, ratio, n: 0 }; };
+    /** the picture as it is now, zoom > 1 cuts out the middle (or round cx, cy, 0..1) */
+    window.cell = (text, zoom = 1, cx = 0.5, cy = 0.5) => { const s = window.__s, i = s.n++, v = br.stage.renderer.domElement, x = window.__c.getContext('2d'), W = s.w / s.cols, H = W * s.ratio, sw = Math.min(v.width, v.height / s.ratio) / zoom, sh = sw * s.ratio, X = i % s.cols * W, Y = Math.floor(i / s.cols) * H; br.stage.renderer.render(br.stage.scene, br.stage.camera); x.drawImage(v, Math.max(0, Math.min(v.width - sw, v.width * cx - sw / 2)), Math.max(0, Math.min(v.height - sh, v.height * cy - sh / 2)), sw, sh, X, Y, W - 3, H - 3); x.font = '15px sans-serif'; x.fillStyle = '#000a'; x.fillRect(X, Y, x.measureText(text).width + 14, 20); x.fillStyle = '#fff'; x.fillText(text, X + 6, Y + 15); };
+    window.frames = n => new Promise(r => { const f = () => n-- <= 0 ? r() : requestAnimationFrame(f); f(); });
+    /** hold the trigger; pictures 'at' so many frames after the first shot; let go after 'hold' s */
+    window.shoot = async (text, at, o = {}) => { const { hold = 0.05, zoom = 1, cx = 0.5, cy = 0.5, aim = 0, settle = 400 } = o; sights(aim); await new Promise(r => setTimeout(r, settle)); const was = p.lastShot; trigger(1); let n = -1, i = 0, t0 = 0, waited = 0; await new Promise(done => { const f = () => { if (n < 0) { if (p.lastShot !== was) { n = 0; t0 = br.match.time; } } else n++; if (n >= 0) { if (br.match.time - t0 >= hold) trigger(0); while (i < at.length && at[i] <= n) { cell(text + ' +' + n, zoom, cx, cy); i++; } if (i >= at.length) { trigger(0); return done(); } } else if (++waited > 240) { trigger(0); console.log('> no shot', text, JSON.stringify({ st: p.state, held: p.held, busy: p.busy, fire: p.intent.fire, scr: br.ui.screen, mag: p.inv.weapons.map(w => w && w.mag), t: br.match.time, y: p.pos.y, R })); cell('NO SHOT ' + text); return done(); } requestAnimationFrame(f); }; requestAnimationFrame(f); }); }; })(); 0`);
+  await api.pad({}); if (!await ev('!!window.R')) throw new Error('no open place found');
+}
+export async function save(api, name) { const b = await api.ev(`window.__c.toDataURL('image/png').split(',')[1]`), f = path.join(api.out, name + '.png'); fs.writeFileSync(f, Buffer.from(b, 'base64')); console.log('saved', f); }
+export const GUNS = ['kestrel', 'bulldog', 'wasp', 'hornet', 'marsh', 'drake', 'falcon', 'sable', 'heron', 'osprey', 'goshawk', 'condor'];

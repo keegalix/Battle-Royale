@@ -1,0 +1,30 @@
+// Aim assist and prompts with a small made-up match.
+import { near, ok } from './check.ts';
+import { box, door, put, testMatch, testWorld } from './coreWorld.ts';
+import { assist, ASSIST, newAssist } from '../src/input/assist.ts';
+import { findPrompts, needsHold, pickHeal } from '../src/input/interact.ts';
+import { makeWeapon } from '../src/sim/inventory.ts';
+import type { Prompt } from '../src/shared/view.ts';
+const dt = 1 / 60, o = newAssist(), sink = () => assist(m, a, 0, 0, 0, 0, 1, dt, o);
+let m = testMatch(testWorld()), [a, b] = m.pawns; const arm = (id: 'falcon' | 'marsh' = 'falcon') => { a.inv.weapons[0] = makeWeapon(id); a.held = 0; };
+const place = (x: number, z: number) => { put(a, 0, 0, 0); put(b, x, 0, z); sink(); }; const aim = (yaw: number, pitch = -0.02, k = 1, busy = 1, zoom = 1) => assist(m, a, yaw, pitch, k, busy, zoom, dt, o);
+place(0, -30); aim(0); ok(o.target < 0 && o.slow === 1, 'no weapon, no help'); arm();
+aim(0); near(o.slow, 1 - ASSIST.slow, 0.01, 'slowest right on top of someone'); aim(0.05); ok(o.slow < 0.95 && o.slow > 1 - ASSIST.slow + 0.02, 'less so beside them'); aim(0.2); ok(o.slow === 1 && !o.yaw && !o.pitch, 'nothing further away'); aim(0, 0, 0); ok(o.slow === 1, 'off when set to nothing');
+{ let yaw = 0.04, most = 0; sink(); for (let i = 0; i < 240; i++) { aim(yaw); most = Math.max(most, Math.abs(o.yaw)); yaw += o.yaw; } ok(yaw > -0.002 && yaw < 0.03, `it leans towards them, gently: ${yaw.toFixed(4)} after 4 s`); ok(most <= ASSIST.pull * dt + 1e-9, 'and never jumps'); sink(); aim(0.04, 0, 1, 0); ok(!o.yaw && !o.pitch && o.slow < 1, 'the view never moves by itself'); }
+{ let yaw = 0; sink(); place(0, -30); for (let i = 0; i < 60; i++) { b.pos.x += 2 * dt; aim(yaw); yaw += o.yaw; } const real = Math.atan2(-b.pos.x, -b.pos.z), k = yaw / real; ok(k > 0.35 && k < 0.98, `it keeps up with some of a target walking by (${(k * 100).toFixed(0)}%), not all`); }
+m = testMatch(testWorld({ boxes: [box(0, -15, 8, 0.4, 0, 3)] })); [a, b] = m.pawns; arm(); place(0, -30); aim(0); ok(o.target < 0 && o.slow === 1, 'nothing through a wall'); place(12, -30); aim(Math.atan2(-12, 30)); ok(o.target === 1, 'but past its edge');
+m = testMatch(testWorld()); [a, b] = m.pawns; arm(); place(0, -30); m.smokes.push({ x: 0, y: 1, z: -15, r: 6, t: 3, life: 20 }); aim(0); ok(o.target < 0, 'nothing through smoke'); m.smokes.length = 0; aim(0); ok(o.target === 1, 'until it is gone');
+place(0, -100); arm('marsh'); aim(0); ok(o.target < 0, 'nothing beyond what the weapon reaches'); arm(); aim(0); ok(o.target === 1, 'with a rifle there is'); b.state = 'dead'; aim(0); ok(o.target < 0, 'nor for someone who is out'); b.state = 'ground';
+{ place(0, -30); const t0 = performance.now(); for (let i = 0; i < 20000; i++) aim(0.01); console.log(`     ${((performance.now() - t0) / 20).toFixed(1)} us a frame`); }
+
+// ---- prompts
+const w = testWorld({ doors: [door(0, 0.6, 0, -2, Math.PI / 2)], boxes: [box(3, 0, 0.3, 6, 0, 3)] }), out: Prompt[] = []; m = testMatch(w); [a, b] = m.pawns; put(a, 0, 0, 0); put(b, 60, 0, 60); m.items.clear(); m.vehicles.length = 0; const has = () => findPrompts(m, a, out).map(p => p.text);
+ok(has()[0] === 'Open door', 'a door ahead: ' + has()); w.setDoor(0, true); ok(has()[0] === 'Close door', 'and to close again'); w.setDoor(0, false);
+const g = m.addItem({ id: 'medium', count: 30 }, 0.1, 0, -1, 0); ok(has()[0] === 'Medium ammo' && out[0].count === 30 && out[0].action.k === 'pickup', 'what is at the feet comes first'); const again = out[0].action; has(); ok(out[0].action === again, 'nothing new is made while nothing changes');
+m.addItem({ id: 'medkit', count: 1 }, 4, 0, 0, 0); a.yaw = a.intent.yaw = -Math.PI / 2; ok(!has().includes('Medkit'), 'nothing through a wall'); m.addItem({ id: 'bandage', count: 5 }, -2, 0, 0, 0); ok(!has().includes('Bandage'), 'nor behind the back'); a.yaw = Math.PI / 2; ok(has()[0] === 'Bandage', 'turn round and there it is'); a.yaw = 0; m.removeItem(g.id);
+a.inv.weapons[0] = makeWeapon('falcon'); a.inv.weapons[1] = makeWeapon('wasp'); a.held = 0; m.addItem({ id: 'sable', count: 1 }, 0, 0, -1, 0); has(); ok(out[0].item === 'sable' && out[0].text === 'Swap for your Falcon AR' && needsHold(a, out[0]), 'a third rifle would cost one, so it must be held'); a.inv.weapons[1] = null; has(); ok(!needsHold(a, out[0]) && out[0].text === 'Sable 7', 'with a free place it is a tap');
+a.inv.vest = { id: 'vest2', count: 1, hp: 100 }; ok(needsHold(a, { action: { k: 'pickup', id: 1 }, text: '', item: 'vest1' }) && !needsHold(a, { action: { k: 'pickup', id: 1 }, text: '', item: 'vest3' }), 'the same for worse armour');
+m.addCrate({ kind: 'death', x: 0, y: 0, z: -0.8, yaw: 0, items: [{ id: 'medkit', count: 1 }], name: 'Moth', falling: false }); ok(has()[0] === "Search Moth's crate", 'crates'); ok(out.length <= 3, 'never more than three'); a.state = 'plane'; m.plane.jumpOpen = false; ok(!has().length, 'nothing to do before the ramp opens'); m.plane.jumpOpen = true; ok(has()[0] === 'Jump out', 'then there is'); a.state = 'freefall'; ok(out.length === 1 && has()[0] === 'Open the parachute', 'and in the air'); a.state = 'ground';
+{ for (let i = 0; i < 40; i++) m.addItem({ id: 'light', count: 20 }, Math.sin(i) * 2, 0, Math.cos(i) * 2, 0); const t0 = performance.now(); for (let i = 0; i < 5000; i++) findPrompts(m, a, out); console.log(`     prompts among 40 things: ${((performance.now() - t0) / 5).toFixed(1)} us`); }
+// ---- healing by one button
+const h = a.inv.heals; h.bandage = 3; h.medkit = 1; h.drink = 2; h.syringe = 1; a.health = 100; a.boost = 0; ok(pickHeal(a) === 'drink', 'healthy: a drink for the road'); a.boost = 90; ok(pickHeal(a) === null, 'nothing to gain'); a.boost = 0; a.health = 60; ok(pickHeal(a) === 'bandage', 'scratched: a bandage'); a.health = 30; ok(pickHeal(a) === 'medkit', 'badly hurt: the medkit'); h.medkit = 0; ok(pickHeal(a) === 'bandage', 'or bandages without one'); a.health = 80; h.bandage = 0; ok(pickHeal(a) === 'drink', 'above the reach of bandages: a drink');

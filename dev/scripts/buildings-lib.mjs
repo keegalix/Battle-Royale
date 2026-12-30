@@ -1,0 +1,10 @@
+// Shared by the buildings-*.mjs scripts: single buildings on a lawn high above the island.
+export const Y = 300;
+export async function studio(api, hour = 17) {
+  await api.ready(); await api.ev(`br.begin({ seed: 5, start: 'ground', hour: ${hour}, cycle: false, players: 2 }); br.speed = 0; br.stage.setQuality('high'); br.ui.show('game'); document.getElementById('ui').style.display = 'none'; 0`);
+  await api.ev(`(() => { const T = br.THREE, g = brBuildings.buildingModel('cottage', 1).children[0].material.gradientMap, m = new T.Mesh(new T.CircleGeometry(160, 48).rotateX(-Math.PI / 2), new T.MeshToonMaterial({ gradientMap: g, color: '#8f9f6d' })); m.position.y = ${Y}; m.receiveShadow = true; br.stage.scene.add(m); window.lawn = m; window.now = null; window.show = (type, v, mirror, seed, cut) => { if (now) { br.stage.scene.remove(now); now.traverse(o => o.geometry?.dispose()); } now = brBuildings.modelOf(brBuildings.getPlan(type, v, mirror), seed, cut); now.position.y = ${Y}; br.stage.scene.add(now); return brBuildings.getPlan(type, v, mirror).height; }; })(); 0`);
+}
+export const look = (api, p, t, fov = 40) => api.ev(`br.look(${JSON.stringify(p)}, ${JSON.stringify(t)}, ${fov}); 0`);
+export const TYPES = ['cottage', 'house', 'farmhouse', 'barn', 'shop', 'market', 'apartment', 'office', 'warehouse', 'clinic', 'barracks', 'hangar', 'watchtower', 'boathouse', 'church'];
+/** looks at the whole building. a: 0 is straight at the front, positive turns to its right side; up: degrees above */
+export async function whole(api, type, v, mirror, seed, a, up = 16, cut) { const h = await api.ev(`show('${type}', ${v}, ${mirror}, ${seed}, ${cut})`), size = await api.ev(`(()=>{const p=brBuildings.getPlan('${type}',0,false);return Math.hypot(p.w,p.d,p.height)})()`), r = size * 1.42, y = up * Math.PI / 180; await look(api, [Math.sin(a) * Math.cos(y) * r, Y + (cut === undefined ? h * 0.42 : 1) + Math.sin(y) * r, -Math.cos(a) * Math.cos(y) * r], [0, Y + (cut === undefined ? h * 0.42 : 1), 0], 42); }

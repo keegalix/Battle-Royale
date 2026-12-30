@@ -1,0 +1,10 @@
+// Rolling and melee with the pretend controller and the keys, through the real rules.
+export default async ({ ready, ev, pad, tap, wait, until, log, ok, press }) => {
+  await ready(); await ev(`br.begin({start:'ground',seed:5,hour:11,cycle:false,players:2});0`); await wait(500); await ev(`(()=>{const p=br.me,q=br.world.nearestWalkable(330,420);Object.assign(p.pos,q);Object.assign(p.prev,q);window.__seen=[];const u=br.ui,f=u.update;u.update=function(a,b){for(const e of a.events)if(e.who===p.id&&/roll|swing|melee|vault/.test(e.k))__seen.push(e.k);if(p.move.k==='roll'){__seen.cross=document.querySelector('.cross').hidden}f.call(u,a,b)}})();0`);
+  const seen = async () => { const s = await ev('const s=[...__seen];__seen.length=0;s.join()'.replace(/^/, '(()=>{').replace('s.join()', 'return s.join()})()')); return s; }, mv = () => ev('br.me.move.k'), st = () => ev('br.me.stance');
+  await press(11, 80); await wait(500); ok(/swing|melee/.test(await seen()), 'RS tapped: a blow'); const v = await ev('br.settings.firstPerson'); await press(11, 500); await wait(300); ok(await ev('br.settings.firstPerson') !== v && !(await seen()), 'RS held: the view changes, no blow'); await press(11, 500); await wait(600);
+  await press(1, 70); await wait(500); ok(await st() === 'crouch', 'B crouches'); await press(1, 70); await wait(500); ok(await st() === 'stand', 'and gets up');
+  const run = b => pad({ axes: [0, -1, 0, 0], b }); await run([]); await wait(400); await run([1]); await wait(70); await run([]); await wait(90); await run([1]); await wait(70); await run([]); await wait(150); ok(await mv() === 'roll', 'B twice while moving rolls'); ok(await ev('document.querySelector(".cross").hidden'), 'no crosshair in a roll'); await wait(1300); log('after:', await st(), await seen());
+  await run([10]); await wait(80); await run([]); await wait(700); await run([1]); await wait(120); ok(await mv() === 'roll', 'B at a run rolls'); await run([]); await wait(1300); log('after:', await st(), await seen()); await pad({}); await wait(300);
+  await tap('f'); await wait(500); ok(/swing|melee/.test(await seen()), 'F: a blow');
+};

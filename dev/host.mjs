@@ -3,7 +3,8 @@ import { app, BrowserWindow, session } from 'electron'; import fs from 'node:fs'
 const { BR_APP, BR_SCRIPT, BR_OUT, BR_SIZE, BR_UNCAPPED } = process.env, [W, H] = BR_SIZE.split('x').map(Number), wait = ms => new Promise(r => setTimeout(r, ms));
 app.commandLine.appendSwitch('mute-audio'); app.commandLine.appendSwitch('disable-background-timer-throttling'); app.commandLine.appendSwitch('disable-renderer-backgrounding'); app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
 if (BR_UNCAPPED) { app.commandLine.appendSwitch('disable-frame-rate-limit'); app.commandLine.appendSwitch('disable-gpu-vsync'); }
-const data = fs.mkdtempSync(path.join(os.tmpdir(), 'br-user-')); app.setPath('userData', data); app.on('quit', () => fs.rmSync(data, { recursive: true, force: true }));
+app.setPath('userData', process.env.BR_USER || fs.mkdtempSync(path.join(os.tmpdir(), 'br-user-')));   // taken away by run.mjs once Electron has really gone
+process.on('uncaughtException', e => { console.log('the test tool failed:', e?.stack || e); app.exit(1); });   // never a dialog on the user's screen
 app.whenReady().then(async () => {
   let code = 0; const errors = [], asked = [];
   session.defaultSession.webRequest.onBeforeRequest((d, cb) => { const net = /^(https?|wss?):/.test(d.url); if (net) asked.push(d.url); cb({ cancel: net }); });
@@ -13,7 +14,7 @@ app.whenReady().then(async () => {
   win.webContents.on('render-process-gone', (_e, d) => { console.log('the page crashed:', d.reason); app.exit(1); });
   // no controller, unless a script asks for a pretend one: api.pad({ b: [0], axes: [0,0,0,0] })
   win.webContents.on('did-start-navigation', () => win.webContents.executeJavaScript('window.__pad=null;navigator.getGamepads=()=>window.__pad?[window.__pad]:[];0').catch(() => {}));
-  await win.loadFile(path.join(BR_APP, 'index.html')); await win.webContents.executeJavaScript('window.__pad??=null;navigator.getGamepads=()=>window.__pad?[window.__pad]:[];0');
+  try { await win.loadFile(path.join(BR_APP, 'index.html')); } catch (e) { console.log('the page did not load:', e.message); return app.exit(1); } await win.webContents.executeJavaScript('window.__pad??=null;navigator.getGamepads=()=>window.__pad?[window.__pad]:[];0');
   const ev = (c, ...args) => win.webContents.executeJavaScript(typeof c === 'function' ? `(${c})(...${JSON.stringify(args)})` : c, true), wc = win.webContents, file = n => path.join(BR_OUT, n);
   const api = {
     win, ev, wait, out: BR_OUT, errors, asked, log: (...x) => console.log(...x), fail(t) { code = 1; console.log('FAIL', t); }, ok(c, t) { if (c) console.log('ok  ', t); else api.fail(t); },

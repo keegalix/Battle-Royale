@@ -1,0 +1,10 @@
+// Every vehicle from outside, inside and below, by day and by night, burning and burnt out
+import { studio, look, FLOOR } from './models-lib.mjs';
+export default async api => {
+  await studio(api, { hour: 10 }); const { ev, wait, shot, log } = api, F = FLOOR, snap = async (n, p, t, fov = 45) => { await look(api, p, t, fov); await wait(300); await shot(n, 1600); };
+  await ev(`(() => { const m = br.match, V = m.vehicles; m.time += 30; const kinds = ['hatch', 'pickup', 'fourby', 'boat', 'hatch', 'pickup', 'fourby', 'hatch']; V.forEach((v, i) => { v.pos.y = v.prev.y = -900; }); kinds.forEach((k, i) => { const v = V[i]; if (!v) return; Object.assign(v, { kind: k, paint: [0, 3, 1, 2, 4, 5, 2, 1][i], health: i === 5 ? 15 : i === 6 ? 0 : 100, comp: [0, 0, 0, 0], steer: i === 0 ? 0.4 : 0, lights: i < 4 }); v.pos.x = v.prev.x = (i % 4 - 1.5) * 4.6; v.pos.z = v.prev.z = i < 4 ? 0 : -9; v.pos.y = v.prev.y = ${F} + (k === 'boat' ? 0.8 : 0); v.q = [0, 0, 0, 1]; if (i < 4) { const p = m.pawns[i + 1]; Object.assign(p, { state: 'vehicle', vehicle: v.id, held: -1 }); v.driver = p.id; v.throttle = -1; v.speed = 4; } else v.driver = -1; v.qPrev = [0, 0, 0, 1]; }); })(); 0`);
+  await snap('row-front', [-7, F + 4, -10], [0, F + 0.4, 0], 60); await snap('row-back', [7, F + 4, 11], [0, F + 0.4, -1], 60);
+  for (const [n, x] of [['hatch', -6.9], ['pickup', -2.3], ['fourby', 2.3], ['boat', 6.9]]) { const y = n === 'boat' ? 0.8 : 0; await snap(n + '-34', [x - 3.4, F + 1.9, -4.6], [x, F + 0.75 + y / 2, 0]); await snap(n + '-back', [x + 3.2, F + 2.2, 4.8], [x, F + 0.75 + y / 2, 0]);
+    const e = { hatch: [-0.36, 1.17, -0.02], pickup: [-0.4, 1.47, -0.33], fourby: [-0.4, 1.55, -0.13], boat: [0.42, 1.36, 0.46] }[n]; await snap(n + '-inside', [x + e[0], F + e[1] + y, e[2]], [x + e[0] + 0.12, F + e[1] + y - 0.35, e[2] - 1.5], 75); }
+  await snap('wrecks', [2, F + 2.5, -15], [1, F + 1.4, -9], 60); await ev(`br.match.hour = 22.6; br.match.night = 1; 0`); await snap('night-front', [-7, F + 4, -10], [0, F + 0.4, 0], 60); await snap('night-back', [7, F + 4, 11], [0, F + 0.4, -1], 60); log(JSON.stringify(await ev('br.info()')));
+};

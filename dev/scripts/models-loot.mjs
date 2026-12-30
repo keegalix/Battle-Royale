@@ -1,0 +1,8 @@
+// Every item as it lies on the ground, the boxes, a supply crate in the air and on the ground, by day and by night, and a real house with loot
+import { studio, look, FLOOR } from './models-lib.mjs';
+export default async api => {
+  await studio(api, { hour: 11 }); const { ev, wait, shot, log } = api, snap = async (n, p, t, fov) => { await look(api, p, t, fov); await wait(350); await shot(n, 1600); }, F = FLOOR;
+  log(await ev(`(() => { const m = br.match, ids = brModels.ITEM_IDS; let n = 0; for (const id of ids) { const x = (n % 8 - 3.5) * 1.1, z = Math.floor(n / 8) * 1.0 - 2.5; m.addItem({ id, count: 1 }, x, ${F}, z, 0.4); n++; } m.addCrate({ kind: 'death', x: -5, y: ${F}, z: 8, yaw: 0.5, items: [{ id: 'bandage', count: 1 }], name: 'a', falling: false }); m.addCrate({ kind: 'supply', x: 1, y: ${F}, z: 9, yaw: 0.3, items: [{ id: 'bandage', count: 1 }], name: '', falling: false }); m.addCrate({ kind: 'supply', x: 14, y: ${F + 12}, z: -14, yaw: 0.3, items: [{ id: 'bandage', count: 1 }], name: '', falling: true }); m.time += 40; return ids.length; })()`));
+  await snap('all', [0, F + 6.2, 5.2], [0, F, -0.3], 60); await snap('left', [-2.6, F + 2.2, 1.6], [-2.6, F, -1.4], 60); await snap('right', [2.4, F + 2.2, 1.6], [2.4, F, -1.4], 60); await snap('low', [0, F + 1.7, 6], [0, F, 0], 60); await snap('crates', [-2.5, F + 1.7, 14], [-1.6, F + 0.8, 8.5], 50); await snap('falling', [2, F + 5, 6], [14, F + 16, -14], 55); await snap('column', [60, F + 8, 70], [1, F + 14, 9], 50);
+  await ev(`br.match.hour = 22.6; br.match.night = 1; 0`); await snap('night', [0, F + 1.7, 6], [0, F, 0], 60); await snap('night-crates', [-2.5, F + 1.7, 14], [-1.6, F + 0.8, 8.5], 50); log(JSON.stringify(await ev('br.info()')));
+};

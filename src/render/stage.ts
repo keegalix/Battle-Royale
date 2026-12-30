@@ -16,6 +16,7 @@ export function createStage(canvas: HTMLCanvasElement): StageCtl {
     unlit: (m, mist = 0) => sky.unlit(m, mist),
     begin(hour) { sky.clock.hour = hour; sky.apply(); S.night = sky.night; glow.begin(sky.night, false); },
     finish(dt, focus, t) {
+      const up = Math.min(1, Math.max(0, (camera.position.y - 60) / 300)); (scene.fog as THREE.FogExp2).density *= 1 - 0.55 * up;   // the air is clearer from high up. begin() sets it afresh every picture
       sky.update(t, focus, camera.position); glow.finish(dt, camera.position); const h = canvas.height; glow.scaleTo(h / (2 * Math.tan(camera.fov * Math.PI / 360)));
       renderer.info.reset(); renderer.render(scene, camera);
       if (!S.auto || document.hidden) return;

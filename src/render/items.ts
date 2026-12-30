@@ -1,4 +1,53 @@
-// STUB. To be replaced.
-import type { Layer, Stage } from '../shared/view.ts';
-import type { World } from '../shared/types.ts';
-export function createItems(_stage: Stage, _world: World): Layer { return { update() {} }; }
+// Loot lying about, the boxes people leave behind, and supply crates with parachute, beacon and coloured smoke.
+import * as THREE from 'three';
+import type { Frame, Layer, Stage } from '../shared/view.ts';
+import type { GroundItem, World } from '../shared/types.ts';
+import { RARITY_COLOR, WEAPONS } from '../shared/items.ts';
+import { RARITY } from '../sim/lootTables.ts';
+import { Batch } from './models/batch.ts';
+import { carried, newPlace, turned } from './models/frames.ts';
+import { cargoChute, deathCrate, EVERY_ITEM, itemGeo, puff, supplyCrate } from './models/loot.ts';
+
+const NEAR = 62, FAR = 72; // m: loot shrinks away between these two
+const MAX = 420, EACH = 0.2 /* s between two looks at what lies near */, BOXES = 160 /* m: boxes of the fallen are drawn this far */, PUFFS = 16, COLUMN = 15 /* s a puff of smoke lasts */;
+/** what is remembered of a crate from the sky */
+interface Drop { y: number; was: number; tick: number; landed: number; opened: number }
+
+export function createItems(stage: Stage, _world: World): Layer {
+  const loot = new Batch(EVERY_ITEM.map(id => [id, itemGeo(id)] as [string, THREE.BufferGeometry]), MAX), big = new Batch([['death', deathCrate()], ['supply', supplyCrate()], ['chute', cargoChute()]], 40), smoke = new Batch([['puff', puff()]], PUFFS * 6);
+  loot.mesh.receiveShadow = true; big.mesh.castShadow = big.mesh.receiveShadow = true; stage.scene.add(loot.mesh, big.mesh, smoke.mesh);
+  const flat = (g: THREE.BufferGeometry, opacity: number) => { const m = new THREE.InstancedMesh(g, stage.unlit(new THREE.MeshBasicMaterial({ transparent: true, opacity, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), 1), MAX); m.setColorAt(0, new THREE.Color()); m.frustumCulled = false; m.count = 0; m.renderOrder = 2; stage.scene.add(m); return m; };
+  const ring = flat(new THREE.RingGeometry(0.86, 1, 24).rotateX(-Math.PI / 2), 0.8), star = new THREE.BufferGeometry(); { const o: number[] = [], k = 0.13; for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2, b = a + Math.PI / 4, c = a - Math.PI / 4; o.push(0, 0, 0, Math.sin(c) * k, Math.cos(c) * k, 0, Math.sin(a), Math.cos(a), 0, 0, 0, 0, Math.sin(a), Math.cos(a), 0, Math.sin(b) * k, Math.cos(b) * k, 0); } star.setAttribute('position', new THREE.Float32BufferAttribute(o, 3)); }
+  const glint = flat(star, 0.95); (glint.material as THREE.Material).side = THREE.DoubleSide;
+  const key = new Map(EVERY_ITEM.map(id => [id, loot.key(id)])), tone = new Map(EVERY_ITEM.map(id => [id, new THREE.Color(RARITY_COLOR[RARITY[id]])])), pale = new Map([...tone].map(([id, c]) => [id, c.clone().lerp(new THREE.Color('#ffffff'), 0.55)])), wide = new Map(EVERY_ITEM.map(id => [id, (WEAPONS as readonly string[]).includes(id) ? 0.5 : id.startsWith('pack') || id.startsWith('vest') ? 0.42 : 0.27]));
+  const here: GroundItem[] = [], p = newPlace(), m = new Float32Array(16), drops = new Map<number, Drop>(), DEATH = big.key('death'), SUPPLY = big.key('supply'), CHUTE = big.key('chute'), PUFF = smoke.key('puff'), BOX = [0.35, 0.4, 0.27], tint = [1, 1, 1]; let wait = 0, size = 0;
+  const sized = (s: number, sy = s) => { for (let i = 0; i < 3; i++) { m[i] *= s; m[4 + i] *= sy; m[8 + i] *= s; } };
+  function lay(f: Frame) { // everything lying near, put down again a few times a second
+    const e = f.eye; f.match.itemsNear(e.x, e.z, FAR, here); loot.begin(); const R = ring.instanceMatrix.array as Float32Array, C = ring.instanceColor!.array as Float32Array; let n = 0;
+    for (let i = 0; i < here.length && n < MAX; i++) { const g = here[i], id = g.item.id, k = key.get(id); if (k === undefined) continue; const d = Math.hypot(g.x - e.x, g.y - e.y, g.z - e.z), s = Math.min(1, (FAR - d) / (FAR - NEAR)); if (s <= 0.02) continue;
+      turned(p, 0, g.yaw, 0); p.x = g.x; p.y = g.y; p.z = g.z; carried(p, 0, 0.012, 0, m); sized(s * 1.12); loot.put(k, m); const o = n * 16, w = wide.get(id)! * s; R.fill(0, o, o + 16); R[o] = R[o + 5] = R[o + 10] = w; R[o + 12] = g.x; R[o + 13] = g.y + 0.02; R[o + 14] = g.z; R[o + 15] = 1; tone.get(id)!.toArray(C, n * 3); here[n++] = g; }
+    here.length = n; loot.end(); ring.count = n; ring.instanceMatrix.needsUpdate = ring.instanceColor!.needsUpdate = true; ring.visible = n > 0;
+  }
+  function sparkle(f: Frame) { // a small star that opens and closes above each thing, and a halo at night
+    const c = f.stage.camera.matrixWorld.elements, G = glint.instanceMatrix.array as Float32Array, C = glint.instanceColor!.array as Float32Array, e = f.eye, glow = stage.glow; let n = 0;
+    for (let i = 0; i < here.length; i++) { const g = here[i], w = (f.t * 0.42 + (g.id * 0.618) % 1) % 1, dx = g.x - e.x, dz = g.z - e.z, d = dx * dx + dz * dz; if (glow.on && d < 1600) { const q = tone.get(g.item.id)!; glow.add(g.x, g.y + (wide.get(g.item.id) === 0.42 ? 0.62 : 0.12), g.z, q.r * 0.5, q.g * 0.5, q.b * 0.5, 0.42); } if (w > 0.2 || d < 4) continue;
+      const s = Math.sin(w / 0.2 * Math.PI) * (0.07 + Math.min(0.2, Math.sqrt(d) * 0.004)), o = n * 16, u = 0.7 + w * 3, a = Math.cos(u) * s, b = Math.sin(u) * s; for (let k = 0; k < 3; k++) { G[o + k] = c[k] * a + c[4 + k] * b; G[o + 4 + k] = c[4 + k] * a - c[k] * b; G[o + 8 + k] = c[8 + k] * s; } G[o + 3] = G[o + 7] = G[o + 11] = 0; G[o + 12] = g.x; G[o + 13] = g.y + 0.22; G[o + 14] = g.z; G[o + 15] = 1; pale.get(g.item.id)!.toArray(C, n * 3); n++; }
+    glint.count = n; glint.visible = n > 0; if (n) glint.instanceMatrix.needsUpdate = glint.instanceColor!.needsUpdate = true;
+  }
+  function crates(f: Frame) {
+    const M = f.match, now = M.time, e = f.eye, glow = stage.glow; big.begin(); smoke.begin();
+    for (const c of M.crates.values()) { const dx = c.x - e.x, dz = c.z - e.z, d = Math.hypot(dx, dz);
+      if (c.kind === 'death') { if (d > BOXES) continue; const s = Math.min(1, (now - c.bornAt) * 3, (BOXES - d) / 20); if (s <= 0.02) continue; turned(p, 0, c.yaw, 0); p.x = c.x; p.y = c.y; p.z = c.z; carried(p, 0, 0, 0, m); sized(s); big.put(DEATH, m, BOX); if (glow.on && d < 60) glow.add(c.x, c.y + 0.5, c.z, 0.5, 0.42, 0.26, 0.5); continue; }
+      let q = drops.get(c.id); if (!q) drops.set(c.id, q = { y: c.y, was: c.y, tick: M.tick, landed: c.falling ? NaN : now - 60, opened: -1 }); if (M.tick !== q.tick) { q.was = M.tick - q.tick > 4 ? c.y : q.y; q.y = c.y; q.tick = M.tick; } if (!c.falling && Number.isNaN(q.landed)) q.landed = now; if (!c.items.length && q.opened < 0) q.opened = now;
+      const down = c.falling ? 0 : now - q.landed, sway = c.falling ? 1 : Math.max(0, 1 - down * 2), y = c.falling ? q.was + (q.y - q.was) * f.alpha : c.y; turned(p, Math.sin(now * 0.9 + c.id) * 0.07 * sway, c.yaw + (c.falling ? Math.sin(now * 0.23) * 0.4 : 0) * sway, Math.sin(now * 0.7) * 0.09 * sway); p.x = c.x; p.y = y; p.z = c.z; carried(p, 0, 0, 0, m); big.put(SUPPLY, m);
+      if (c.falling || down < 2.2) { const k = c.falling ? 1 : Math.max(0.02, 1 - down / 2.2), breath = c.falling ? 1 + Math.sin(now * 2.1) * 0.02 : 1; carried(p, 0, 1.3 * (c.falling ? 1 : k), 0, m); sized(c.falling ? breath : 1 + (1 - k) * 0.5, k); if (k > 0.03) big.put(CHUTE, m); }
+      if (now % 1 < 0.5) glow.add(c.x, y + 1.44, c.z, 2.2, 0.5, 0.35, 1.8); if (glow.on && d < 120 && !c.falling) glow.put(c.x, y + 1.8, c.z, 9, 0.8, 0.25, 0.14);
+      const end = q.opened >= 0 ? now - q.opened : -1; if (d > 1800 || c.falling) continue; for (let i = 0; i < PUFFS; i++) { const u = (now / COLUMN + i / PUFFS) % 1, age = u * COLUMN; if (end >= 0 ? age < end : age > down) continue; // the smoke rises for as long as the crate is still full
+        const s = (0.35 + 3.4 * Math.pow(u, 0.7)) * Math.min(1, (1 - u) * 4), l = u; turned(p, 0, i * 2.4 + u, 0); p.x = c.x + u * u * 11 + Math.sin(i * 2.1) * u * 1.2; p.y = y + 1.4 + u * 36; p.z = c.z + u * u * 5 + Math.cos(i * 1.7) * u * 1.2; carried(p, 0, 0, 0, m); sized(s); tint[0] = 0.74 + l * 0.12; tint[1] = 0.17 + l * 0.42; tint[2] = 0.07 + l * 0.4; const night = 1 - stage.night * 0.6; tint[0] *= night; tint[1] *= night; tint[2] *= night; smoke.put(PUFF, m, tint); } }
+    big.end(); smoke.end();
+  }
+  return {
+    reset() { drops.clear(); wait = 0; },
+    update(f: Frame) { wait -= f.dt; if (wait <= 0 || size !== f.match.items.size) { wait = EACH; size = f.match.items.size; lay(f); } sparkle(f); crates(f); },
+  };
+}

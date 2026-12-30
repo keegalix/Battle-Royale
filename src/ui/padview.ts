@@ -1,0 +1,25 @@
+// The controller, drawn, with what each part of it does right now.
+import type { Settings } from '../shared/view.ts';
+import { B, CONTROLS, padOf } from '../input/bindings.ts';
+import { flag, h, html } from './dom.ts';
+import { padGlyph } from './glyphs.ts';
+const at = (x: number, y: number): [number, number] => [400 + (x - 380) * 0.86, 62 + y * 0.86];
+/** where each button is on the drawing, which side its words go and how far down */
+const SPOTS: Record<number, [number, number, 'l' | 'r', number]> = { [B.LT]: [276, 84, 'l', 62], [B.LB]: [282, 126, 'l', 124], [B.LS]: [268, 196, 'l', 186], [B.UP]: [322, 247, 'l', 254], [B.LEFT]: [306, 262, 'l', 302], [B.RIGHT]: [338, 262, 'l', 350], [B.DOWN]: [322, 278, 'l', 398], [B.VIEW]: [352, 196, 'l', 14], [B.MENU]: [408, 196, 'r', 14], [B.RT]: [484, 84, 'r', 62], [B.RB]: [478, 126, 'r', 124], [B.Y]: [492, 170, 'r', 174], [B.B]: [518, 196, 'r', 224], [B.A]: [492, 222, 'r', 284], [B.X]: [466, 196, 'r', 344], [B.RS]: [438, 262, 'r', 398] };
+const FACE: [number, string, string][] = [[B.A, 'A', '#5ea436'], [B.B, 'B', '#d2442e'], [B.X, 'X', '#3b86c8'], [B.Y, 'Y', '#d6a312']];
+export class PadView {
+  el = h('div', 'padview'); private tags = new Map<number, HTMLElement>(); private parts = new Map<number, SVGElement[]>();
+  constructor() {
+    const tr = `translate(400 62) scale(.86) translate(-380 0)`, dot = (b: number) => `data-b="${b}"`; let lines = ''; for (const [k, [x, y, side, ly]] of Object.entries(SPOTS)) { const [sx, sy] = at(x, y), ex = side === 'l' ? 214 : 586, kx = side === 'l' ? 244 : 556, up = +k === B.VIEW || +k === B.MENU; lines += `<path class="lead" ${dot(+k)} d="M${sx} ${sy}${up ? `V${ly}` : `L${kx} ${ly}`}H${ex}"/>`; }
+    this.el.innerHTML = `<svg viewBox="0 0 800 440" aria-hidden="true"><g transform="${tr}"><path class="trig" ${dot(B.LT)} d="M246 118V92q2-30 34-34 24-1 26 20v40z"/><path class="trig" ${dot(B.RT)} d="M514 118V92q-2-30-34-34-24-1-26 20v40z"/><path class="bump" ${dot(B.LB)} d="M226 150q4-40 48-42l66 8v26l-60 4z"/><path class="bump" ${dot(B.RB)} d="M534 150q-4-40-48-42l-66 8v26l60 4z"/>
+      <path class="shell" d="M264 136C240 136 222 150 213 174L176 300C164 346 176 374 204 375 232 376 247 352 270 322 283 305 297 300 316 300H444C463 300 477 305 490 322 513 352 528 376 556 375 584 374 596 346 584 300L547 174C538 150 520 136 496 136 470 136 462 142 446 142H314C298 142 290 136 264 136Z"/><path class="shade" d="M176 300C164 346 176 374 204 375 232 376 247 352 270 322 283 305 297 300 316 300H444C463 300 477 305 490 322 513 352 528 376 556 375 584 374 596 346 584 300L578 282Q566 352 542 350C520 348 508 320 492 304 478 290 462 284 444 284H316C298 284 282 290 268 304 252 320 240 348 218 350Q194 352 182 282Z"/>
+      <circle class="well" cx="268" cy="196" r="31"/><circle class="knob" ${dot(B.LS)} cx="268" cy="196" r="22"/><circle class="well" cx="438" cy="262" r="31"/><circle class="knob" ${dot(B.RS)} cx="438" cy="262" r="22"/><circle class="well" cx="322" cy="262" r="31"/><path class="cross" d="M313 238h18v15h15v18h-15v15h-18v-15h-15v-18h15z"/>
+      ${([[B.UP, 'M314 239h16v14h-16z'], [B.DOWN, 'M314 271h16v14h-16z'], [B.LEFT, 'M299 254h14v16h-14z'], [B.RIGHT, 'M331 254h14v16h-14z']] as const).map(([b, d]) => `<path class="arm" ${dot(b)} d="${d}"/>`).join('')}<circle class="small" ${dot(B.VIEW)} cx="352" cy="196" r="10"/><circle class="small" ${dot(B.MENU)} cx="408" cy="196" r="10"/><path class="sign" d="M347.500 192.500h5v2h3.500v5h-5v-2h-3.500zM403.500 193h9M403.500 196h9M403.500 199h9"/><circle class="guide" cx="380" cy="162" r="13"/><path class="sign" d="M373 155.500q7 5 14 0M372.500 168.500q3-7 7.500-10 4.500 3 7.500 10"/><path class="sign" d="M376 208h8v5h-8z"/>
+      ${FACE.map(([b, l, c]) => { const [x, y] = SPOTS[b]; return `<g class="btn" ${dot(b)}><circle cx="${x}" cy="${y}" r="13.500" style="stroke:${c}"/><text x="${x}" y="${y + 6.500}" style="fill:${c}">${l}</text></g>`; }).join('')}</g><g>${lines}</g></svg>`;
+    for (const e of this.el.querySelectorAll<SVGElement>('[data-b]')) { const b = +e.dataset.b!, l = this.parts.get(b) ?? []; l.push(e); this.parts.set(b, l); }
+    for (const [k, [, , side, y]] of Object.entries(SPOTS)) { const e = h('div', 'tag ' + side); e.style.top = y / 4.4 + '%'; this.tags.set(+k, e); this.el.append(e); }
+  }
+  /** Writes the present layout next to the buttons. */
+  update(s: Settings) { for (const [b, e] of this.tags) { const l = CONTROLS.filter(c => c.pad !== undefined && padOf(s, c.id) === b), foot = l.filter(c => c.group !== 'drive'), drive = l.filter(c => c.group === 'drive'); e.textContent = ''; e.append(html('span', 'tg', padGlyph(b)), h('p', '', h('b', '', foot.map(c => c.text).join(', ') || (drive.length ? '' : 'Nothing')), foot[0]?.hold ? h('small', '', 'Hold: ' + foot[0].hold) : null, foot[0]?.more ? h('small', '', foot[0].more) : null, drive.length ? h('small', '', 'Driving: ' + drive.map(c => c.text.toLowerCase()).join(', ')) : null)); } }
+  light(b: number) { for (const [k, l] of this.parts) for (const e of l) flag(e, 'lit', k === b); for (const [k, e] of this.tags) flag(e, 'lit', k === b); }
+}

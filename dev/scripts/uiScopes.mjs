@@ -1,0 +1,23 @@
+// Every sight by day and at night, against water, sky and forest, how it comes and goes, and what the blur costs.
+// --out verification/ui-scopes [--size 1440x900] ; for the cost: --size 2560x1600 --uncapped, with COST=1
+export default async ({ ready, ev, shot, pad, press, wait, until, log, ok }) => {
+  const run = s => ev(`(()=>{const m=br.match,p=br.me,w=br.world;${s}})();0`);
+  await ready(); await until('br.ui.mapReady', 20000); await pad({ axes: [0, 0.9, 0, 0] }); await wait(60); await pad({}); await ev(`br.begin({start:'ground',seed:5,hour:11,cycle:false,players:2});0`); await wait(300);
+  await run(`br.rig.firstPerson=true;
+    p.inv.weapons=[{id:'heron',mag:8,attach:{sight:'scope4'},mode:'single'},{id:'condor',mag:5,attach:{},mode:'single'},null];p.held=0;p.inv.ammo.medium=90;p.inv.ammo.heavy=20;Object.assign(p.inv.heals,{bandage:4,drink:1});p.inv.vest={id:'vest2',count:1,hp:120};window.__to=(x,z,yaw,pitch)=>{const q=w.nearestWalkable(x,z);Object.assign(p.pos,q);Object.assign(p.prev,q);p.vel.x=p.vel.y=p.vel.z=0;p.yaw=p.intent.yaw=yaw;p.pitch=p.intent.pitch=pitch};window.__fit=n=>{for(const g of p.inv.weapons)if(g)g.attach.sight=n;p.busy={k:'none'}};for(const q of m.pawns)if(q!==p){q.intent.fire=false}`);
+  const aim = async n => { await run(`__fit('${n}')`); await pad({ lt: 1 }); await until('br.me.ads>=1', 4000); await wait(250); }, off = async () => { await pad({}); await until('br.me.ads<=0', 4000); await wait(60); };
+  if (process.env.COST) {
+    const time = async t => { const r = await (await import('node:module')) && await ev(`new Promise(d=>{const g=br.stage.renderer.getContext(),px=new Uint8Array(4),a=[];let l=0;const s=()=>{const n=performance.now();if(l)a.push(n-l);l=n;if(a.length<240)requestAnimationFrame(s);else{a.sort((x,y)=>x-y);d({mean:+(a.slice(12,-12).reduce((x,y)=>x+y,0)/216).toFixed(2),mid:+a[120].toFixed(2)})}};requestAnimationFrame(s)})`); log(t, JSON.stringify(r)); };
+    await run('__to(330,420,1,0)'); await aim('scope4'); await ev('br.stage.auto=false;br.stage.ratio=2;br.stage.resize();0'); await wait(500); const css = v => ev(`document.querySelector('.blur').style.cssText+=';${v}';0`);
+    for (let i = 0; i < 4; i++) { await css('display:none'); await time('no surround'); await css('display:block;backdrop-filter:none'); await time('dark only  '); await css('backdrop-filter:blur(.55rem)'); await time('blur .55rem'); await css('backdrop-filter:blur(.3rem)'); await time('blur .3rem '); await css('backdrop-filter:blur(.55rem)'); } log(await ev('br.stage.renderer.domElement.width+" wide, "+innerWidth+"x"+innerHeight+" @"+devicePixelRatio')); return;
+  }
+  for (const [when, hour] of [['day', 12], ['night', 0.5]]) {
+    await run(`m.hour=${hour}`);
+    for (const [spot, to] of [['forest', '330,420,1,0'], ['sky', '330,420,1,0.35'], ['far', '0,300,0.4,-0.03']]) { await run(`__to(${to})`); await wait(200); for (const n of ['reddot', 'scope2', 'scope4', 'scope8']) { await aim(n); await shot(`${when}-${spot}-${n}`); } } await off();
+  }
+  await run('m.hour=12;__to(330,420,1,0);if(br.rig.firstPerson)br.rig.firstPerson=false'); await wait(900); await aim('scope4'); await shot('third-person-scope4'); await aim('reddot'); await shot('third-person-reddot'); await off();
+  // coming in, going out, and the ways it is broken off
+  await run('m.hour=12;__to(330,420,1,0)'); await run(`__fit('scope4')`); const seen = () => ev(`[...document.querySelectorAll('.lens,.blur,.reddot')].filter(e=>!e.hidden&&e.checkVisibility()).length`), curve = `new Promise(d=>{const a=[];const s=()=>{const l=document.querySelector('.lens');a.push([+br.me.ads.toFixed(2),l.hidden?0:+l.style.opacity]);a.length<45?requestAnimationFrame(s):d(a)};s()})`;
+  const c1 = ev(curve); await pad({ lt: 1 }); const inn = await c1; log('in ', JSON.stringify(inn.filter((e, i) => !i || e[0] !== inn[i - 1][0]))); ok(inn.some(e => e[1] > 0.1 && e[1] < 0.9), 'it eases in'); const c2 = ev(curve); await pad({}); const out = await c2; log('out', JSON.stringify(out.filter((e, i) => !i || e[0] !== out[i - 1][0]))); ok(await seen() === 0, 'nothing left after letting go');
+  await aim('scope4'); ok(await seen() === 2, 'open'); await run(`p.inv.weapons[0].mag=2;p.intent.actions.push({k:'reload'})`); await wait(600); ok(await seen() === 0, 'gone while reloading'); await run(`p.busy={k:'none'}`); await wait(500); await press(9); await wait(200); ok(await seen() === 0, 'gone in the menu'); await press(1); await wait(200); await aim('scope4'); await run('p.health=1;m.zone.x=2000;m.zone.r=1;m.zone.dps=50;m.zone.phase="done"'); await until(`br.me.state==='dead'`, 9000); await wait(100); ok(await seen() === 0, 'gone when out');
+};

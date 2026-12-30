@@ -1,0 +1,8 @@
+// What stands between the shoulder camera and the person: names the drawn things and whether the world knows them as solid.
+export default async ({ ready, ev, wait, log, shot }) => {
+  await ready(); await ev(`br.begin({ seed: 11, start: 'ground', hour: 13, cycle: false, players: 6 }); 0`); await wait(500);
+  await ev(`(() => { const p = br.me; Object.assign(p.pos, { x: 219, y: 16.34, z: 429 }); Object.assign(p.prev, p.pos); p.intent.yaw = Math.PI / 4; p.intent.pitch = -0.047; br.rig.firstPerson = false; })(); 0`); await wait(900); await shot('spot');
+  log(await ev(`(() => { const T = br.THREE, c = br.stage.camera, R = new T.Raycaster(), out = [], near = br.world.trees.map(t => ({ kind: t.kind, h: +t.h.toFixed(1), d: +Math.hypot(t.x - c.position.x, t.z - c.position.z).toFixed(1) })).filter(t => t.d < 9).sort((a, b) => a.d - b.d);
+    for (const [x, y] of [[0, 0], [0.5, 0.3], [0.3, 0.7], [-0.2, 0.1], [0.8, 0]]) { R.setFromCamera(new T.Vector2(x, y), c); R.near = 0.08; R.far = 12; const h = R.intersectObjects(br.stage.scene.children, true).filter(q => q.object.visible).slice(0, 2); const path = o => { const n = []; for (; o; o = o.parent) n.push(o.name || o.type); return n.join('<'); }; out.push([x, y, ...h.map(q => [path(q.object), q.object.isInstancedMesh ? 'instance ' + q.instanceId : '', +q.distance.toFixed(2), +(q.point.y - br.me.pos.y).toFixed(2)])]); }
+    const b = br.world.buildings.map(b => ({ type: b.type, d: +Math.hypot(b.plot.x - 219, b.plot.z - 429).toFixed(0) })).sort((a, b) => a.d - b.d)[0]; return JSON.stringify({ near, out, building: b }, null, 1); })()`));
+};

@@ -1,0 +1,46 @@
+// The big map: move about, zoom in, put down a marker.
+import { HALF } from '../shared/constants.ts';
+import { clamp } from '../shared/math.ts';
+import type { MatchState, Pawn, Place, World } from '../shared/types.ts';
+import type { BrInput, Menu } from '../input/index.ts';
+import { arrow, circles, crate, eachSupply, flagAt, flight, plane, TINT } from './chart.ts';
+import { clock, h, html, text, unit } from './dom.ts';
+import { g } from './glyphs.ts';
+import { SEA_DEEP, streets, type MapArt } from './mapart.ts';
+const RANK: Record<Place['kind'], number> = { city: 0, harbour: 1, military: 1, town: 2, quarry: 3, sawmill: 3, hamlet: 4, landmark: 5, farm: 6 }, SIZE = [1.75, 1.45, 1.35, 1.12, 1.05, 1.02, 1];
+export class MapView {
+  el = h('section', 'mapview'); art: MapArt | null = null; private c = h<HTMLCanvasElement>('canvas'); private q = this.c.getContext('2d')!; private w = 0; private hh = 0; private px = 1; private k = 0.4; private x = 0; private z = 0; private cx = 0; private cy = 0; private dirty = true; private since = 0; private drag: { x: number; y: number; moved: number } | null = null; private input: BrInput; private close: () => void;
+  private info = h('p', 'mapinfo'); private where = h('b', 'mapwhere'); private me: Pawn | null = null; private m: MatchState | null = null; private world: World | null = null;
+  constructor(input: BrInput, close: () => void) {
+    this.input = input; this.close = close; this.el.append(this.c, h('header', 'maphead', html('h2', '', 'Island map'), this.info), this.where, html('footer', 'keys', `<span>${g('ok')}Place or lift a marker</span><span>${g('zoom')}Zoom</span><span>${g('alt')}Find me</span><span>${g('bye')}Close</span>`));
+    const c = this.c; c.addEventListener('pointerdown', e => { if (e.button === 0) { this.drag = { x: e.clientX, y: e.clientY, moved: 0 }; c.setPointerCapture(e.pointerId); } }); c.addEventListener('pointermove', e => { const d = this.drag; if (e.movementX || e.movementY) { this.cx = e.clientX; this.cy = e.clientY; this.dirty = true; } if (!d) return; const mx = e.clientX - d.x, my = e.clientY - d.y; d.moved += Math.abs(mx) + Math.abs(my); d.x = e.clientX; d.y = e.clientY; if (d.moved > 5) { this.x -= mx / this.k; this.z -= my / this.k; this.hold(); } });
+    c.addEventListener('pointerup', () => { if (this.drag && this.drag.moved <= 5) this.mark(); this.drag = null; });
+  }
+  private get least() { return Math.min(this.w, this.hh) / (2 * HALF + 40); }
+  resize() { this.px = Math.min(2, devicePixelRatio || 1); this.w = innerWidth; this.hh = innerHeight; this.c.width = Math.round(this.w * this.px); this.c.height = Math.round(this.hh * this.px); this.k = Math.max(this.k, this.least); this.dirty = true; }
+  open(m: MatchState | null, me: Pawn | null, world: World) { this.m = m; this.me = me; this.world = world; this.resize(); this.k = this.least; this.x = this.z = 0; const p = me && me.state !== 'dead' ? me.pos : { x: 0, z: 0 }; [this.cx, this.cy] = this.at(p.x, p.z); this.dirty = true; }
+  private at(x: number, z: number): [number, number] { return [this.w / 2 + (x - this.x) * this.k, this.hh / 2 + (z - this.z) * this.k]; }
+  private hold() { const sx = Math.max(0, HALF + 60 - this.w / 2 / this.k), sz = Math.max(0, HALF + 60 - this.hh / 2 / this.k); this.x = clamp(this.x, -sx, sx); this.z = clamp(this.z, -sz, sz); this.dirty = true; }
+  private zoom(f: number) { const k = clamp(this.k * f, this.least, 5), wx = this.x + (this.cx - this.w / 2) / this.k, wz = this.z + (this.cy - this.hh / 2) / this.k; this.k = k; this.x = wx - (this.cx - this.w / 2) / k; this.z = wz - (this.cy - this.hh / 2) / k; this.hold(); }
+  private mark() { const x = this.x + (this.cx - this.w / 2) / this.k, z = this.z + (this.cy - this.hh / 2) / this.k, o = this.input.marker; this.input.marker = o && Math.hypot(o.x - x, o.z - z) * this.k < 20 ? null : { x: clamp(x, -HALF, HALF), z: clamp(z, -HALF, HALF) }; this.dirty = true; }
+  tick(dt: number, u: Menu) {
+    if (u.back || this.input.hit('map')) { this.close(); return; } if (innerWidth !== this.w || innerHeight !== this.hh) this.resize(); const pad = this.input.device === 'pad', unitv = unit();
+    if (pad) { const s = Math.hypot(u.lx, u.ly), v = s * s * 48 * unitv * dt; if (s > 0.02) { this.cx += u.lx / Math.max(s, 0.01) * v; this.cy += u.ly / Math.max(s, 0.01) * v; const ex = this.w * 0.2, ey = this.hh * 0.22, ox = this.cx - clamp(this.cx, ex, this.w - ex), oy = this.cy - clamp(this.cy, ey, this.hh - ey); const px = this.x, pz = this.z; this.x += ox / this.k; this.z += oy / this.k; this.hold(); this.cx = clamp(this.cx - (this.x - px) * this.k, 8, this.w - 8); this.cy = clamp(this.cy - (this.z - pz) * this.k, 8, this.hh - 8); } if (s > 0.02) { const [a, b] = this.at(-HALF, -HALF), [c, e] = this.at(HALF, HALF); this.cx = clamp(this.cx, Math.max(8, a), Math.min(this.w - 8, c)); this.cy = clamp(this.cy, Math.max(8, b), Math.min(this.hh - 8, e)); } if (u.rx || u.ry) { this.x += u.rx * 700 * dt / this.k * 0.8; this.z += u.ry * 700 * dt / this.k * 0.8; this.hold(); } }
+    else if (u.lx || u.ly) { this.x += u.lx * 560 * dt / this.k; this.z += u.ly * 560 * dt / this.k; this.hold(); }
+    if (u.zoom) this.zoom(Math.exp(u.zoom * 1.9 * dt)); if (u.scroll) this.zoom(Math.exp(-u.scroll * 0.16)); if (u.ok) this.mark(); if (u.alt && this.me) { this.k = Math.max(this.k, 1.4); this.x = this.me.pos.x; this.z = this.me.pos.z; this.hold(); [this.cx, this.cy] = this.at(this.me.pos.x, this.me.pos.z); }
+    this.since += dt; if (this.dirty || this.since > 0.12) { this.draw(); this.dirty = false; this.since = 0; }
+  }
+  private draw() {
+    const { q, k, px, w, hh, m, me, art } = this, U = unit(); q.setTransform(px, 0, 0, px, 0, 0); q.fillStyle = SEA_DEEP; q.fillRect(0, 0, w, hh); if (!art) { text(this.info, 'Drawing the map'); return; }
+    q.save(); q.translate(w / 2, hh / 2); q.scale(k, k); q.translate(-this.x, -this.z); q.imageSmoothingQuality = 'high'; q.drawImage(art.canvas, -HALF, -HALF); streets(q, art, k); if (m) { circles(q, m, k, 2.5); flight(q, m, k); } q.restore();
+    const taken: number[][] = [], places = [...this.world!.places].sort((a, b) => RANK[a.kind] - RANK[b.kind]); q.textAlign = 'center'; q.textBaseline = 'middle'; q.lineJoin = 'round';
+    for (const p of places) { const r = RANK[p.kind], [x, y0] = this.at(p.x, p.z), s = SIZE[r] * U * clamp(0.92 + (k - 0.4) * 0.16, 1, 1.35); if (x < -200 || x > w + 200 || y0 < -60 || y0 > hh + 60) continue; q.font = `${r < 3 ? 700 : 600} ${s}px "Barlow Condensed"`; const tw = q.measureText(p.name).width / 2 + 3; let y = y0, ok = false; for (const dy of [0, -1.5, 1.5, -2.6, 2.6]) { y = y0 + dy * s * 0.8; if (!taken.some(t => Math.abs(t[0] - x) < t[2] + tw && Math.abs(t[1] - y) < (t[3] + s) * 0.52)) { ok = true; break; } } if (!ok) continue; taken.push([x, y, tw, s]); q.strokeStyle = 'rgba(250,242,222,.92)'; q.lineWidth = s * 0.26; q.strokeText(p.name, x, y); q.fillStyle = r < 3 ? '#2e2320' : '#5a3a28'; q.fillText(p.name, x, y); }
+    if (m) { eachSupply(m, (x, z) => { const [a, b] = this.at(x, z); crate(q, a, b, U * 1.1); }); if (m.plane.active) { const [a, b] = this.at(m.plane.pos.x, m.plane.pos.z); plane(q, a, b, U * 1.5, -m.plane.yaw); } }
+    const o = this.input.marker; if (o) { const [a, b] = this.at(o.x, o.z); flagAt(q, a, b, U * 1.15); } if (me && me.state !== 'dead' && me.state !== 'plane') { const [a, b] = this.at(me.pos.x, me.pos.z); arrow(q, a, b, U * 0.85, -me.intent.yaw, TINT.now); }
+    if (this.input.device === 'pad') { const { cx, cy } = this, r = U * 0.95; for (const [c, l] of [[TINT.ink, 5], [TINT.next, 2.2]] as const) { q.strokeStyle = c; q.lineWidth = l; q.beginPath(); q.arc(cx, cy, r, 0, 6.3); for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { q.moveTo(cx + a * r * 0.55, cy + b * r * 0.55); q.lineTo(cx + a * r * 1.6, cy + b * r * 1.6); } q.stroke(); } }
+    // how far is that?
+    const bar = [50, 100, 200, 500].find(v => v * k > 90) ?? 500, bx = w - U * 2 - bar * k, by = hh - U * 5.2; q.strokeStyle = 'rgba(46,35,32,.8)'; q.lineWidth = 5; q.lineCap = 'butt'; const path = new Path2D(`M${bx} ${by - 7}V${by}H${bx + bar * k}V${by - 7}`); q.stroke(path); q.strokeStyle = TINT.next; q.lineWidth = 2; q.stroke(path); q.font = `600 ${U}px Barlow`; q.fillStyle = TINT.next; q.strokeStyle = 'rgba(46,35,32,.8)'; q.lineWidth = 4; const t = bar + ' m', tx = bx + bar * k / 2; q.strokeText(t, tx, by - U * 0.95); q.fillText(t, tx, by - U * 0.95);
+    const wx = this.x + (this.cx - w / 2) / k, wz = this.z + (this.cy - hh / 2) / k, at = this.world!.placeAt(wx, wz), far = me && me.state !== 'dead' ? Math.round(Math.hypot(wx - me.pos.x, wz - me.pos.z) / 10) * 10 : 0; text(this.where, `${at ? at.name : Math.abs(wx) < HALF && Math.abs(wz) < HALF && this.world!.waterLevel(wx, wz) === -Infinity ? 'Open country' : 'Water'}${far ? `, ${far} m away` : ''}`);
+    const z = m?.zone; text(this.info, !m || !z || z.phase === 'idle' ? m?.plane.active ? 'The dashed line is the flight. Jump early or stay on, then steer to where you want to land.' : '' : z.phase === 'done' ? 'The circle has closed' : `${z.phase === 'wait' ? 'The circle starts closing in' : 'The circle is closing,'} ${clock(z.left)}${z.phase === 'wait' ? '' : ' left'}. White is where it ends up.`);
+  }
+}

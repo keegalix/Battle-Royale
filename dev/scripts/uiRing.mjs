@@ -1,0 +1,7 @@
+// The pieces round the minimap: at rest, one near shot, one far, fights on two sides, by day and at night, and a recording. --out verification/ui-ring [--size 1440x900]
+export default async ({ ready, ev, shot, record, pad, wait, until }) => {
+  await ready(); await until('br.ui.mapReady', 25000); await pad({ axes: [0, 0.9, 0, 0] }); await wait(60); await pad({}); await ev(`br.begin({start:'ground',seed:5,hour:11,cycle:false,players:2});0`); await wait(500);
+  await ev(`(()=>{const m=br.match,p=br.me,q=br.world.nearestWalkable(330,420);Object.assign(p.pos,q);Object.assign(p.prev,q);p.intent.yaw=p.yaw=.5;window.__fire=(deg,d,who=1)=>{const t=deg*Math.PI/180;m.events.push({k:'shot',who,weapon:'falcon',x:p.pos.x+Math.sin(t)*d,y:p.pos.y+1.5,z:p.pos.z-Math.cos(t)*d,dx:0,dy:0,dz:1,quiet:false})}})();0`);
+  for (const [n, h] of [['day', 11], ['night', 0.5]]) { await ev(`br.match.hour=${h};0`); await wait(900); await shot(n + '-rest'); await ev('__fire(90,20);0'); await wait(180); await shot(n + '-near'); await wait(1400); await ev('__fire(0,300);0'); await wait(180); await shot(n + '-far'); await wait(1400); await ev('__fire(180,30);__fire(275,140);0'); await wait(180); await shot(n + '-two-sides'); await wait(1300); }
+  await ev('br.match.hour=11;0'); await record('ring', async () => { for (let i = 0; i < 40; i++) { await ev(`br.me.intent.yaw+=.05;${i > 5 && i < 18 ? '__fire(90,25);' : ''}${i > 14 && i < 24 && i % 3 === 0 ? '__fire(190,200);' : ''}0`); await wait(100); } });
+};

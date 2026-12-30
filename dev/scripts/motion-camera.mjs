@@ -1,0 +1,12 @@
+// The shoulder camera where things can get in its way. --out verification/motion-camera
+import { start, sheet } from './motion-lib.mjs';
+export default async api => {
+  const { ev, wait, record, pad, log } = api; await start(api); await ev(`arm('falcon'); br.rig.firstPerson = br.settings.firstPerson = false; 0`);
+  // nav nodes of the nearest building of each type: a node outside a door, one inside, one on the stairs
+  const spots = await ev(`(() => { const out = [], w = br.world; for (const t of ['cottage', 'house', 'shop', 'farmhouse', 'barn', 'apartment']) { const b = w.buildings.find(b => b.type === t); if (!b) continue; const o = b.nav.find(n => n.outside), i = o && b.nav[o.links[0]], s = b.nav.find((n, k) => !n.outside && n.links.some(l => b.nav[l] && Math.abs(b.nav[l].y - n.y) > 0.5)), r = b.nav.filter(n => !n.outside).pop(); const face = (a, c) => Math.atan2(-(c.x - a.x), -(c.z - a.z)); if (o && i) { out.push([t + ' at the door', o, face(o, i)], [t + ' leaving', i, face(i, o)], [t + ' back to the wall', { x: i.x + (o.x - i.x) * 0.75, y: o.y, z: i.z + (o.z - i.z) * 0.75 }, face(i, o)]); } if (s) out.push([t + ' stairs', s, s.links.map(l => b.nav[l]).filter(n => Math.abs(n.y - s.y) > 0.5).map(n => face(s, n))[0]]); if (r) out.push([t + ' room', r, 1]); } return out.map(([n, p, a]) => [n, p.x, p.y, p.z, a]); })()`);
+  await ev(`for (const d of br.world.doors) br.world.setDoor(d.id, true); 0`);
+  const go = (x, y, z, a, p = -0.1) => async () => { await ev(`{ const y = br.world.floor(${x}, ${y} + 0.3, ${z}, 0.4); at(${x}, y, ${z}, ${a}, ${p}); } 0`); await wait(330); };
+  await sheet(api, 'spots', [['the fir that was in the way', go(219, 16.34, 429, Math.PI / 4)], ['fir, turned', go(219, 16.34, 429, 2.4)], ['fir, looking down', go(219, 16.34, 429, -1, -0.5)], ...spots.map(s => [s[0], go(...s.slice(1))])], 5);
+  const trees = await ev(`br.world.trees.filter((t, i) => t.kind < 3 && i % 1733 === 0).slice(0, 10).map(t => [t.kind, t.h, t.x, t.y, t.z])`); await sheet(api, 'trees', trees.map(([k, h, x, y, z], i) => [['fir ', 'broadleaf ', 'birch '][k] + h.toFixed(0) + ' m', go(x + Math.cos(i) * 1.6, y + 1, z + Math.sin(i) * 1.6, i * 1.1)]), 5);
+  const s = spots.find(q => q[0] === 'house at the door'); if (s) { await go(...s.slice(1))(); await record('walk-in', async () => { await pad({ axes: [0, -1, 0, 0] }); await wait(1500); await pad({ axes: [0, -0.5, 0.45, 0] }); await wait(3500); await pad({ axes: [0, -1, 0, 0] }); await wait(1200); await pad({}); }, 20); } log('done');
+};

@@ -1,0 +1,29 @@
+// Shared by the audio-*.mjs scripts. Plays scenes into memory, never to the speakers: the same engine as in the game, driven step by step.
+import fs from 'node:fs'; import path from 'node:path'; import { range } from './fx-lib.mjs';
+export const SR = 48000, STEP = 768;
+export async function studio(api, o = {}) {
+  await range(api, o); await api.until('window.brAudio && brAudio.bank.ready', 20000);
+  await api.ev(`(() => { const m = br.match, w = br.world, p = br.me;
+    /** seconds of sound. at(t, S) is called every 16 ms; S.emit(event) makes something happen, S.match can be changed */
+    window.scene = async (seconds, at, o = {}) => { const n = Math.ceil(seconds * ${SR} / ${STEP}), ctx = new OfflineAudioContext(2, n * ${STEP}, ${SR}), e = new brAudio.Engine(ctx, brAudio.bank), L = new brAudio.Listener(e), T = br.THREE, cam = new T.PerspectiveCamera(); e.master.gain.value = 0.7 * 0.7 * 1.35;
+      const me = o.me === null ? null : Object.assign(Object.create(p), { pos: { x: R.x, y: R.y, z: R.z }, prev: { x: R.x, y: R.y, z: R.z }, vel: { x: 0, y: 0, z: 0 }, state: 'ground', stance: 'stand', busy: { k: 'none' }, id: 0, ...o.me }), match = Object.assign(Object.create(m), { pawns: m.pawns.map((q, i) => i ? Object.assign(Object.create(q), { busy: { k: 'none' }, state: 'ground' }) : me ?? q), bullets: [], vehicles: [], night: 0, plane: { active: false, pos: { x: 0, y: 0, z: 0 }, ramp: 0, yaw: 0 }, zone: { phase: 'idle', x: 0, z: 0, r: 5000, left: 99, stage: 0 }, ...o.match });
+      const S = { e, L, me, match, cam, world: w, events: [], emit(x) { S.events.push(x); }, yaw: 0, most: 0, cost: 0 }; L.reset(match);
+      const f = { dt: ${STEP / SR}, t: 0, alpha: 1, match, world: w, stage: { camera: cam }, me, eye: cam.position, firstPerson: true, zoom: 1, events: S.events, settings: br.settings };
+      for (let i = 0; i < n; i++) ctx.suspend(i * ${STEP / SR}).then(() => { const t = i * ${STEP / SR}; f.t = t; at(t, S); cam.position.set(me ? me.pos.x : R.x, (me ? me.pos.y : R.y) + 1.6, me ? me.pos.z : R.z); cam.rotation.set(0, S.yaw, 0); cam.updateMatrixWorld(); const t0 = performance.now(); L.update(f); S.cost += performance.now() - t0; S.events.length = 0; S.most = Math.max(S.most, e.busy); if (me) { me.prev.x = me.pos.x; me.prev.y = me.pos.y; me.prev.z = me.pos.z; } ctx.resume(); });
+      const b = await ctx.startRendering(), l = b.getChannelData(0), r = b.getChannelData(1), i16 = new Int16Array(l.length * 2); let over = 0; for (let i = 0; i < l.length; i++) { if (Math.abs(l[i]) >= 1 || Math.abs(r[i]) >= 1) over++; i16[i * 2] = Math.round(Math.max(-1, Math.min(1, l[i])) * 32767); i16[i * 2 + 1] = Math.round(Math.max(-1, Math.min(1, r[i])) * 32767); }
+      const u = new Uint8Array(i16.buffer); let s = ''; for (let i = 0; i < u.length; i += 32768) s += String.fromCharCode(...u.subarray(i, i + 32768)); return { pcm: btoa(s), over, most: S.most, played: e.played, dropped: e.dropped, cost: S.cost / n }; };
+    /** a shot at a place, as the simulation would report it. dist metres at an angle: 0 ahead, 90 to the right, 180 behind */
+    window.shotAt = (weapon, dist, deg = 0, quiet = false, who = 1) => { const a = deg * Math.PI / 180; return { k: 'shot', who, weapon, x: R.x + Math.sin(a) * dist, y: R.y + 1.6, z: R.z - Math.cos(a) * dist, dx: 0, dy: 0, dz: 1, quiet }; }; window.near = e => ({ x: e.x, y: e.y, z: e.z }); })(); 0`);
+}
+/** runs a scene, writes name.wav, returns its two sides as numbers */
+export async function render(api, name, seconds, at, o = '{}') {
+  const r = await api.ev(`scene(${seconds}, ${at}, ${o})`), pcm = Buffer.from(r.pcm, 'base64'), h = Buffer.alloc(44); h.write('RIFF', 0); h.writeUInt32LE(36 + pcm.length, 4); h.write('WAVEfmt ', 8); h.writeUInt32LE(16, 16); h.writeUInt16LE(1, 20); h.writeUInt16LE(2, 22); h.writeUInt32LE(SR, 24); h.writeUInt32LE(SR * 4, 28); h.writeUInt16LE(4, 32); h.writeUInt16LE(16, 34); h.write('data', 36); h.writeUInt32LE(pcm.length, 40); if (name) fs.writeFileSync(path.join(api.out, name + '.wav'), Buffer.concat([h, pcm]));
+  const i = new Int16Array(pcm.buffer, pcm.byteOffset, pcm.length / 2), n = i.length / 2, l = new Float32Array(n), q = new Float32Array(n); for (let k = 0; k < n; k++) { l[k] = i[k * 2] / 32767; q[k] = i[k * 2 + 1] / 32767; } return { ...r, pcm: null, l, r: q, n };
+}
+export const db = v => 20 * Math.log10(Math.max(1e-6, v));
+export const peak = (s, a = 0, b = s.n / SR) => { let m = 0; for (let i = Math.floor(a * SR); i < Math.min(s.n, b * SR); i++) m = Math.max(m, Math.abs(s.l[i]), Math.abs(s.r[i])); return m; };
+export const rms = (x, a, b) => { let e = 0, n = 0; for (let i = Math.floor(a * SR); i < Math.min(x.length, b * SR); i++) { e += x[i] * x[i]; n++; } return Math.sqrt(e / Math.max(1, n)); };
+/** loudest 50 ms of both sides together */
+export const loud = (s, a = 0, b = s.n / SR) => { let m = 0; for (let t = a; t + 0.05 <= b; t += 0.01) m = Math.max(m, Math.hypot(rms(s.l, t, t + 0.05), rms(s.r, t, t + 0.05))); return m; };
+/** energy in bands of a third of an octave from 50 Hz, as shares of the whole */
+export function bands(x, a, b) { const N = 4096, F = []; for (let f = 50; f < 15000; f *= 1.26) F.push(f); const out = new Float64Array(F.length - 1), i0 = Math.floor(a * SR), len = Math.min(x.length, Math.floor(b * SR)) - i0; for (let k = 0; k < F.length - 1; k++) { const fc = Math.sqrt(F[k] * F[k + 1]), w = 2 * Math.PI * fc / SR, al = Math.sin(w) / (2 * fc / (F[k + 1] - F[k])), c = Math.cos(w), a0 = 1 + al; let x1 = 0, x2 = 0, y1 = 0, y2 = 0, e = 0; for (let i = 0; i < len; i++) { const v = x[i0 + i], y = (al * v - al * x2 + 2 * c * y1 - (1 - al) * y2) / a0; x2 = x1; x1 = v; y2 = y1; y1 = y; e += y * y; } out[k] = e; } void N; const s = out.reduce((p, q) => p + q, 0) || 1; let m = 0; for (let k = 0; k < out.length; k++) { out[k] /= s; m += out[k] * Math.log(F[k] * 1.12); } return { shares: out, middle: Math.exp(m) }; }

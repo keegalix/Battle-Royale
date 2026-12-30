@@ -13,6 +13,20 @@ Offline, low-poly, solo battle royale for Mac: you and 49 CPU players, dropped f
 ## Look
 Same family as RC Flight Sim (`../rc-flight-sim`, read only): matte two-tone toon shading, flat facets, no textures, warm small palette (`PAL` in `src/render/look/style.js`: cream, mustard, orange, teal, blue, ink, sage, haze). Build geometry with `Kit` / `loft` / `tint` from `src/render/look/kit.js`, colours on vertices, merged, drawn with the shared `PAINT` material. Characterful silhouettes with real detail, not bare boxes. No blood.
 
+## Models must be sound (asked for by the user)
+- Closed: every solid has all its faces and end caps; the inside of a surface never shows. `br.holes(object3D)` looks from 26 sides and must report `worst` at most 0.05. Only true sheets (leaves, canopy, flags) may be open, drawn double-sided.
+- Joined: neighbouring parts overlap by a few millimetres (centimetres in buildings), nothing floats. `br.loose(object3D)` must return an empty list unless a part is meant to be separate.
+- No see-through slits where parts meet, no flickering coplanar faces, no T-gaps between wall, gable, roof and floor.
+- Consistent: same bevel sizes, segment counts, panel depth, detail density and colours for the same material across a family of models.
+- The checks miss gaps that you can see straight through, so also look at close-ups from front, back, above, below and three-quarter views.
+
+## Motion must be smooth (asked for by the user)
+- Nothing snaps: every change of pose, stance, weapon, camera height or door eases from where it is now, also when it is interrupted halfway. No pops at the ends of loops.
+- Controls answer at once: the move starts in the same tick as the press, and the easing is in the picture, never a delay in the rules.
+- Feet stay where they are planted, hands stay on the weapon, weight leads the movement (anticipation, follow-through, settling).
+- Everything is drawn between the last two simulation steps (`Frame.alpha`) and moves by `dt`, never by a fixed amount per frame.
+- The camera never shakes enough to hurt aiming. The sights show exactly where shots go.
+
 ## Frame budget (whole game)
 At most 250 draw calls and 600k triangles, simulation and AI 4 ms. Merge static geometry per 128 m chunk, instance everything repeated, give distant things a simpler version, hide interiors that are far away.
 
