@@ -1,0 +1,22 @@
+{
+  "name": "battle-royale",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "check": "tsc --noEmit",
+    "test": "node test/all.mjs",
+    "game": "node dev/run.mjs"
+  },
+  "devDependencies": {
+    "@fontsource/barlow": "^5.0.0",
+    "@fontsource/barlow-condensed": "^5.0.0",
+    "@types/node": "^24.0.0",
+    "@types/three": "0.170.0",
+    "electron": "^45.8.2",
+    "esbuild": "0.24.0",
+    "three": "0.170.0",
+    "typescript": "^5.8.0"
+  }
+}
