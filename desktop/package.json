@@ -1,7 +1,7 @@
 {
   "name": "battle-royale-desktop",
   "productName": "Battle Royale",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Offline low-poly battle royale for Mac, made for an Xbox controller.",
   "author": "KHK Studios",
   "private": true,
