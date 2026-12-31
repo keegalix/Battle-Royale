@@ -208,6 +208,7 @@ function remember(b: Float64Array, i: number, m: M, k: number, front: number) { 
 const ANGLE = new Uint8Array(T.n); for (const i of [T.hipR, T.chest, T.head, T.gunR, T.look]) ANGLE[i] = ANGLE[i + 1] = ANGLE[i + 2] = 1; for (const i of [T.ftR, T.ftL]) ANGLE[i + 3] = ANGLE[i + 4] = 1;
 const L = new Float64Array(12), G = new Float64Array(12), H = new Float64Array(12), NONE = { k: 'none' } as const;
 const scaled = (m: M, b: number, x: number, y: number, z: number) => { for (let i = 0; i < 12; i += 4) { m[b + i] *= x; m[b + i + 1] *= y; m[b + i + 2] *= z; } };
+/** how much a bag on the back is thrown about, against a weapon on its sling */ const PACK = 0.75;
 /** Works out the whole figure. root: 3x3 (three rows) that turns it into the world. Returns which pose it is. */
 export function poseOf(r: Rig, p: Pawn, w: Around, root: ArrayLike<number>): number {
   r.key0 = r.key < 0; const o = r.to, dt = w.dt, g = gunOf(p), away = p.busy.k === 'heal' || p.busy.k === 'throw', upright = p.state === 'ground';
@@ -243,6 +244,7 @@ export function poseOf(r: Rig, p: Pawn, w: Around, root: ArrayLike<number>): num
   // what lies over a vest, and what is fixed to a helmet
   const on = p.state === 'dead' && r.worn || p.inv, v = on.vest ? +on.vest.id[4] : 0, h = on.helmet ? +on.helmet.id[6] : 0, ou = B.outer * 12, cr = B.crown * 12; for (let k = 0; k < 12; k++) { m[ou + k] = m[12 + k]; m[cr + k] = m[24 + k]; } scaled(m, ou, 1, 1, OUTER[v]); if (h > 1) { const s = CROWN[h], q = CROWN_Y * (1 - s); m[cr + 3] += m[cr + 1] * q; m[cr + 7] += m[cr + 5] * q; m[cr + 11] += m[cr + 9] * q; scaled(m, cr, s, s, s); }
   { const on = key === 2 || key === 3 ? st.go : 0, k = 1 - Math.exp(-22 * dt), P = st.P, late = 1.1; r.flapY += (-Math.cos(2 * (P - st.low * 2 * Math.PI) - late) * on * (0.004 + 0.012 * (st.w1 + st.w2)) - r.dip * 0.15 - r.flapY) * k; r.flapR += (-Math.cos(P + 0.38 - late) * on * st.dir * (0.02 + 0.06 * (st.w1 + st.w2)) + r.bank.x * on * 0.2 - r.flapR) * k; }
+  { const c = Math.cos(r.flapR * PACK), n = Math.sin(r.flapR * PACK), b = B.pack * 12; for (let k = 0; k < 12; k += 4) { const x = m[12 + k], y = m[13 + k]; m[b + k] = x * c + y * n; m[b + k + 1] = y * c - x * n; m[b + k + 2] = m[14 + k]; m[b + k + 3] = m[15 + k] + x * 0.35 * n + y * (r.flapY * PACK + 0.35 * (1 - c)); } } // the bag swings about the straps over the shoulders
   r.tame = key !== 2 && key !== 3 || r.slow > 0 ? 0 : r.key0 ? 1 : Math.min(1, r.tame + dt * 3.5);
   for (let i = 0; i < 2; i++) { const s = i ? -1 : 1, f = i ? T.ftL : T.ftR, k = i ? T.knL : T.knR, th = (i ? B.thL : B.thR) * 12; at(m, 0, s * DIM.hip, 0, 0); if (r.tame > 0) tame(P, f, pt[0], pt[1], pt[2], r.tame, 0.17 + 0.16 * clamp(Math.abs(r.slope), 0, 1)); reach(m, th, th + 12, pt[0], pt[1], pt[2], P[f], P[f + 1], P[f + 2], P[k], P[k + 1], P[k + 2], DIM.thigh, DIM.shin, 1, r.key0 ? null : r.bend, 6 + i * 3, (key === 12 ? 30 : SWING) * dt + 0.005); if (r.key0) remember(r.bend, 6 + i * 3, m, th, 1); euler(m, th + 24, P[f + 3], P[f + 4], 0, end[0], end[1], end[2]); }
   // the weapon hangs on the base of the neck and turns with the look

@@ -38,10 +38,14 @@ export function createPodium(world: World, leaves: Leaves): Podium {
     for (let i = 0; i < n; i++) { const s = i === 1 ? 0.16 : i === 2 ? -0.16 : 0, u = i === 3 ? 0.12 : i === 4 ? -0.12 : 0; o.x = px + sx * s; o.y = py + u; o.z = pz + sz * s; if (world.raycast(o, d, best + WALL, hit, SIGHT)) best = Math.max(0, Math.min(best, hit.t - WALL)); }
     if (m) best = Math.min(best, Math.max(0, rayHit(m as Match, px, py, pz, d.x, d.y, d.z, best + WALL) - WALL)); return best / L;
   }
+  /** share of someone lying on the ground that can be seen from a place: the middle of them and both ends */
+  function bare(x: number, y: number, z: number, yaw: number): number {
+    let n = 0; for (let i = -1; i < 2; i++) { o.x = lx - Math.sin(yaw) * 0.6 * i; o.y = ly + 0.3; o.z = lz - Math.cos(yaw) * 0.6 * i; const dx = x - o.x, dy = y - o.y, dz = z - o.z, L = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1; d.x = dx / L; d.y = dy / L; d.z = dz / L; if (!world.raycast(o, d, L, hit, SIGHT)) n += i ? 0.25 : 0.5; } return n;
+  }
   /** how much room there is on one side, and how good the picture would be from there */
   function judge(i: number, m: MatchState, me: Pawn) {
-    const v = viewOf(me), a = i / SPOTS * Math.PI * 2, front = me.yaw + Math.PI; const cars = me.state === 'vehicle' ? null : m; let k = Math.min(way(a - 0.09, v.r, v.h, v.eye, 1, cars), way(a, v.r, v.h, v.eye, 5, cars), way(a + 0.09, v.r, v.h, v.eye, 1, cars)); const r = v.r * k, x = lx + Math.sin(a) * r, y = ly + v.h, z = lz + Math.cos(a) * r; if (leaves.inside(x, y, z, 0.3)) k *= 0.4; else k *= 1 - 0.5 * leaves.along(lx, ly + v.eye, lz, x, y, z, 0.1, 6);
-    room[i] = k; const back = way(a + Math.PI, 12, v.eye, v.eye, 1, null), l = Math.hypot(sun[0], sun[2]) || 1, lit = (Math.sin(a) * sun[0] + Math.cos(a) * sun[2]) / l; worth[i] = mode === 2 ? k + 0.35 * Math.cos(a - ang.x) : 2.1 * smooth(0.1, 0.8, k) + 0.8 * Math.cos(a - front) + 0.22 * lit + 0.25 * back;
+    const v = viewOf(me), a = i / SPOTS * Math.PI * 2, front = me.yaw + Math.PI; const cars = me.state === 'vehicle' ? null : m; let k = Math.min(way(a - 0.09, v.r, v.h, v.eye, 1, cars), way(a, v.r, v.h, v.eye, 5, cars), way(a + 0.09, v.r, v.h, v.eye, 1, cars)); const r = v.r * k, low = v.eye + (v.h - v.eye) * k, x = lx + Math.sin(a) * r, y = ly + v.h, z = lz + Math.cos(a) * r; if (leaves.inside(x, y, z, 0.3)) k *= 0.4; else k *= 1 - 0.5 * leaves.along(lx, ly + v.eye, lz, x, y, z, 0.1, 6);
+    room[i] = k; const back = way(a + Math.PI, 12, v.eye, v.eye, 1, null), l = Math.hypot(sun[0], sun[2]) || 1, lit = (Math.sin(a) * sun[0] + Math.cos(a) * sun[2]) / l; worth[i] = mode === 2 ? k + 0.35 * Math.cos(a - ang.x) + 1.2 * bare(x, ly + low, z, me.body) : 2.1 * smooth(0.1, 0.8, k) + 0.8 * Math.cos(a - front) + 0.22 * lit + 0.25 * back;
   }
   const at = (a: number) => ((Math.round(a / (Math.PI * 2) * SPOTS) % SPOTS) + SPOTS) % SPOTS;
   /** picks the side to look from, the way round to it, and how far it may drift there */
