@@ -36,7 +36,7 @@ export interface Frame {
   /** scoped in: the magnification, else 1 */ zoom: number; events: readonly SimEvent[]; settings: Settings;
 }
 /** One part of the picture. It adds its objects to the scene when made. */
-export interface Layer { update(f: Frame): void; /** called when a new match begins */ reset?(m: MatchState): void }
+export interface Layer { update(f: Frame): void; /** called when a new match begins */ reset?(m: MatchState): void; /** the match was left for the menu */ leave?(): void }
 
 /** What the player could do right here, worked out once a frame by src/input/interact.ts */
 export interface Prompt { action: Action; text: string; item?: ItemId; count?: number }

@@ -36,6 +36,7 @@ export function createEffects(stage: Stage, world: World): Layer {
   };
   return {
     reset(m) { puffs.clear(); chips.clear(); marks.clear(); rings.clear(); shots.reset(m); clouds.reset(m); circle.reset(); },
+    leave() { circle.reset(); },
     update(f) {
       // looks never stop a match: a fault is told once
       try {

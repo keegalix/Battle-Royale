@@ -41,12 +41,15 @@ function followed(m: Match): Pawn | null {
   let w = m.pawns[watching]; if (!w || w.state === 'dead') { w = m.pawns.find(q => q.state !== 'dead' && q.id !== m.player) ?? m.pawns[m.winner]; if (w) watching = w.id; } return w ?? null;
 }
 const host: UiHost = {
-  settings, input, get world() { return world; }, canQuit: !!(window as any).desktop, start: () => begin(), resume() { paused = false; ui.show('game'); input.lock(true); }, toMenu() { match = null; ui.show('menu'); input.lock(false); },
+  settings, input, get world() { return world; }, canQuit: !!(window as any).desktop, start: () => begin(), resume() { paused = false; ui.show('game'); input.lock(true); }, toMenu() { match = null; for (const l of layers) l.leave?.(); ui.show('menu'); input.lock(false); },
   quit: () => (window as any).desktop?.quit?.(), save() { saveSettings(settings); stage.setQuality(settings.quality); audio.volume(settings.volume); if (match) setView(settings.firstPerson); },
   sound: s => audio.ui(s),
   spectate(step) { if (!match) return; const n = match.pawns.length; let i = watching < 0 ? match.pawns[match.player]?.lastHurtBy ?? 0 : watching + step; for (let k = 0; k < n; k++, i += step || 1) { const p = match.pawns[((i % n) + n) % n]; if (p.state !== 'dead' && p.id !== match.player) { watching = p.id; ui.show('game'); return; } } },
   act(a) { const p = match?.pawns[match.player]; if (p && p.state !== 'dead') p.intent.actions.push(a); },
 };
+
+// another window in front: with a controller nothing else would stop the match
+addEventListener('blur', () => { const p = match?.pawns[match.player]; if (!p || p.state === 'dead' || match!.phase === 'over' || auto || !['game', 'inventory', 'map'].includes(ui.screen)) return; ui.show('pause'); input.lock(false); });
 
 function frame(now: number) {
   requestAnimationFrame(frame); const raw = Math.max(0, (now - last) / 1000); last = now; const dt = Math.min(raw, 0.1); clock += dt; if (times.keep) times.frame.push(raw * 1000);

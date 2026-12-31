@@ -70,6 +70,7 @@ export class Match implements MatchState {
     stepBullets(this, dt); stepGrenades(this, dt);
     if (this.phase === 'drop' && !this.flying) this.phase = 'play';
     if (this.zone.phase === 'idle' && !aboard) startZone(this);
+    if (this.ending) this.finish();
     const h = this.heard; this.heard = this.fresh; this.fresh = h; h.length = 0;
   }
   private stepPawn(p: Pawn, b: Body, dt: number) {
@@ -91,8 +92,9 @@ export class Match implements MatchState {
   /** Puts a stack down at someone's feet, on the side they face if there is room. */
   drop(p: Pawn, item: Stack) { const r = this.rng.misc, w = this.world, a = p.yaw + r.range(-1.1, 1.1), q = r.range(0.55, 1), y = p.pos.y; let x = p.pos.x - Math.sin(a) * q, z = p.pos.z - Math.cos(a) * q; if (!w.clear({ x: p.pos.x, y: y + 0.5, z: p.pos.z }, { x, y: y + 0.5, z })) { x = p.pos.x; z = p.pos.z; } this.addItem(item, x, w.floor(x, y, z, 0.5), z, r.range(0, 6.28)); }
   addCrate(c: Omit<Crate, 'id' | 'bornAt'>): Crate { const o: Crate = { ...c, id: this.nextId++, bornAt: this.time }; this.crates.set(o.id, o); return o; }
-  /** One is left, or none. */
-  finish() { if (this.phase === 'over') return; this.phase = 'over'; const w = this.pawns.find(p => p.state !== 'dead'); this.winner = w ? w.id : -1; if (w) w.place = 1; this.emit({ k: 'end', winner: this.winner }); }
+  /** set when at most one is left; the match ends with the step, so that people who go out in the same step are treated alike */ ending = false;
+  /** One is left, or none: then the last to go share second place. */
+  finish() { if (this.phase === 'over') return; this.phase = 'over'; const w = this.pawns.find(p => p.state !== 'dead'); this.winner = w ? w.id : -1; if (w) w.place = 1; else for (const p of this.pawns) if (p.diedAt === this.time) p.place = 2; this.emit({ k: 'end', winner: this.winner }); }
   itemsNear(x: number, z: number, r: number, out: GroundItem[]) { return this.grid.near(x, z, r, out); }
   /** Living people out of the plane, by id. With 50 of them a plain look at each is quicker than any index. */
   pawnsNear(x: number, z: number, r: number, out: Pawn[]) { out.length = 0; const q = r * r; for (let i = 0; i < this.pawns.length; i++) { const p = this.pawns[i]; if (p.state === 'dead' || p.state === 'plane') continue; const dx = p.pos.x - x, dz = p.pos.z - z; if (dx * dx + dz * dz <= q) out.push(p); } return out; }

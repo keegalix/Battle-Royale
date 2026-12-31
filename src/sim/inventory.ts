@@ -28,6 +28,21 @@ export function useful(p: Pawn, s: Stack): boolean {
 /** Damage a worn thing will still save its owner. */
 export const worth = (s: Stack) => { const a = ARMOUR[s.id as keyof typeof ARMOUR]; return a ? (s.hp ?? a.hp) * a.k : 0; };
 
+/** Which of these stacks to take, in this order, so that everything taken does some good: never two guns for one place, and only the best of each piece of armour.
+ *  `all` tells whether nothing of the stack will be left. Nothing is changed. */
+export function haul(p: Pawn, l: readonly Stack[], most = 11): { at: number; all: boolean }[] {
+  const i = p.inv, q = { held: p.held, inv: { ...i, weapons: i.weapons.map(w => w && { ...w, attach: { ...w.attach } }), ammo: { ...i.ammo }, heals: { ...i.heals }, throws: { ...i.throws }, attachments: [...i.attachments] } } as Pawn, o: { at: number; all: boolean }[] = [];
+  const rank = (s: Stack) => { const k = kindOf(s.id); return k === 'gear' ? s.id.startsWith('pack') ? 1000 + gearLevel(s.id as GearId) : 500 + worth(s) / 10 : k === 'weapon' ? 400 : k === 'attachment' ? 300 : k === 'ammo' ? 200 : 100; };
+  for (const at of l.map((_, k) => k).sort((a, b) => rank(l[b]) - rank(l[a]) || a - b)) {
+    if (o.length >= most) break; const s = l[at]; if (!useful(q, s)) continue; const v = q.inv; let all = true; switch (kindOf(s.id)) {
+      case 'weapon': { const k = slotFor(q, s.id as WeaponId), g = s.weapon ?? makeWeapon(s.id as WeaponId, false); v.weapons[k] = { ...g, attach: { ...g.attach } }; autoFit(q); if (q.held < 0) q.held = k; break; }
+      case 'gear': if (s.id.startsWith('pack')) v.pack = s.id as typeof v.pack; else v[s.id.startsWith('vest') ? 'vest' : 'helmet'] = { ...s }; break;
+      case 'attachment': if (!fitFirst(q, s.id as AttachmentId)) v.attachments.push(s.id as AttachmentId); break;
+      default: { const bag = (kindOf(s.id) === 'ammo' ? v.ammo : kindOf(s.id) === 'heal' ? v.heals : v.throws) as Record<string, number>, n = Math.min(s.count, roomFor(v, s.id)); bag[s.id] += n; all = n >= s.count; }
+    } o.push({ at, all });
+  } return o;
+}
+
 /** Gives a stack to someone. Returns how many they took; swapped things fall at their feet. The stack itself is not changed. */
 export function give(m: Match, p: Pawn, s: Stack): number {
   const i = p.inv, kind = kindOf(s.id);
@@ -60,7 +75,7 @@ function overfull(m: Match, p: Pawn, g: WeaponInst) { const c = tuned(g).capacit
 export function dropItem(m: Match, p: Pawn, id: ItemId, count: number, slot?: 0 | 1 | 2) {
   const i = p.inv, kind = kindOf(id); count = Math.floor(count); if (!(count > 0)) return;
   if (kind === 'weapon') { const k = slot !== undefined ? (i.weapons[slot]?.id === id ? slot : -1) : i.weapons.findIndex(g => g?.id === id); if (k < 0) return; const g = i.weapons[k]!; i.weapons[k] = null; if (p.held === k) { p.busy = { k: 'none' }; p.held = -1; } m.drop(p, { id: g.id, count: 1, weapon: g }); return; }
-  if (kind === 'gear') { if (i.pack === id) { if (load(i) > CAPACITY.none) return; i.pack = null; m.drop(p, { id, count: 1 }); } else if (i.vest?.id === id) { m.drop(p, i.vest); i.vest = null; } else if (i.helmet?.id === id) { m.drop(p, i.helmet); i.helmet = null; } return; }
+  if (kind === 'gear') { if (i.pack === id) { if (load(i) > CAPACITY.none) { if (p.isPlayer) m.emit({ k: 'notice', text: 'There is too much in your pack to take it off' }); return; } i.pack = null; m.drop(p, { id, count: 1 }); } else if (i.vest?.id === id) { m.drop(p, i.vest); i.vest = null; } else if (i.helmet?.id === id) { m.drop(p, i.helmet); i.helmet = null; } return; }
   if (kind === 'attachment') { const k = i.attachments.indexOf(id as AttachmentId); if (k >= 0) { i.attachments.splice(k, 1); m.drop(p, { id, count: 1 }); } return; }
   const bag = (kind === 'ammo' ? i.ammo : kind === 'heal' ? i.heals : i.throws) as Record<string, number>, n = Math.min(count, bag[id]); if (n <= 0) return; bag[id] -= n; m.drop(p, { id, count: n });
   if (kind === 'throwable' && !bag[id] && ((p.held === 3 && id === 'frag') || (p.held === 4 && id === 'smoke'))) { p.held = -1; p.busy = { k: 'none' }; }

@@ -1,1 +1,0 @@
-export default async ({ ready, ev, wait, shot, log }) => { await ready(); log('menu ready'); await wait(3000); await shot('menu'); log('starting'); await ev(`br.begin({seed:31,hour:15,cycle:false,start:'ground'});0`); await wait(4000); await shot('match'); log('done'); };

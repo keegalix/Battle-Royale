@@ -33,7 +33,7 @@ export function knockOut(m: Match, p: Pawn, by: number, how: How, head = false) 
   p.health = 0; p.state = 'dead'; p.diedAt = m.time; p.place = m.alive; m.alive--; p.busy = { k: 'none' }; p.ads = 0; p.torch = false; p.vel.x = p.vel.y = p.vel.z = 0; p.intent.actions.length = 0;
   const list = everything(p); if (list.length) { const y = m.world.floor(p.pos.x, p.pos.y, p.pos.z, 0.6), w = m.world.waterLevel(p.pos.x, p.pos.z); m.addCrate({ kind: 'death', x: p.pos.x, y: Math.max(y, w > y + 0.3 ? w - 0.2 : y), z: p.pos.z, yaw: p.body, items: list, name: p.name, falling: false }); }
   m.emit({ k: 'out', who: p.id, by, how, head, left: m.alive, distance: k ? Math.hypot(k.pos.x - p.pos.x, k.pos.y - p.pos.y, k.pos.z - p.pos.z) : 0 });
-  if (m.alive <= 1) m.finish();
+  if (m.alive <= 1) m.ending = true;
 }
 /** Hit points of a fresh vest or helmet. */
 export const fullArmour = (g: GearId) => ARMOUR[g as keyof typeof ARMOUR]?.hp ?? 0;

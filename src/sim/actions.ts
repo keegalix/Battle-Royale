@@ -32,7 +32,7 @@ export function act(m: Match, p: Pawn, b: Body, a: Action) {
     case 'mode': { const w = weaponOf(p); if (w && WEAPON_STATS[w.id].auto) w.mode = w.mode === 'auto' ? 'single' : 'auto'; break; }
     case 'torch': if (p.state !== 'plane') { p.torch = !p.torch; m.at('torch', p); } break;
     case 'pickup': { const g = m.items.get(a.id); if (!foot || !g || !within(p, g.x, g.y, g.z, PICK_REACH)) break; const n = give(m, p, g.item); if (n > 0) { took(m, p, g.item, n); if (n >= g.item.count) m.removeItem(g.id); else g.item.count -= n; } else full(m, p); break; }
-    case 'take': { const c = m.crates.get(a.crate), s = c?.items[a.index]; if (!foot || !c || !s || c.falling || !within(p, c.x, c.y, c.z, CRATE_REACH)) break; const n = give(m, p, s); if (n > 0) { took(m, p, s, n); if (n >= s.count) c.items.splice(a.index, 1); else s.count -= n; if (!c.items.length) m.crates.delete(c.id); } else full(m, p); break; }
+    case 'take': { const c = m.crates.get(a.crate), s = c?.items[a.index]; if (!(foot || p.state === 'swim' && freeBody(p, b)) || !c || !s || c.falling || !within(p, c.x, c.y, c.z, CRATE_REACH)) break; const n = give(m, p, s); if (n > 0) { took(m, p, s, n); if (n >= s.count) c.items.splice(a.index, 1); else s.count -= n; if (!c.items.length) m.crates.delete(c.id); } else full(m, p); break; }
     case 'door': { const d = m.doorById.get(a.id); if (!foot || !d || !within(p, d.x - Math.sin(d.yaw) * d.w / 2, d.y, d.z - Math.cos(d.yaw) * d.w / 2, DOOR_REACH)) break; m.world.setDoor(d.id, !d.open); m.emit({ k: 'door', id: d.id, open: d.open, x: d.x, y: d.y + 1, z: d.z }); break; }
     case 'heal': if (HEALS.includes(a.id)) startHeal(m, p, a.id); break;
     case 'cancel': cancelHands(m, p); break;

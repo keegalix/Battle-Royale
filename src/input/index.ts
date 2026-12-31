@@ -57,6 +57,8 @@ export function createInput(canvas: HTMLCanvasElement, s: Settings): BrInput {
     if (!isDown(id)) { timers[id] = 0; return 'tap'; } timers[id] = t + step; if (timers[id] >= secs) { timers[id] = -1; return 'long'; } return '';
   }
   let step = 0;
+  /** triggers still down from before getting into or out of a vehicle, where they mean something else: they count again once let go */ const carried = new Set<number>(); let rode = false;
+  const firm = (id: string) => K.has(code(id)) || (down[btn(id)] === true && !carried.has(btn(id)));
   const vehicleYaw = (q: readonly number[]) => Math.atan2(2 * (q[3] * q[1] + q[0] * q[2]), 1 - 2 * (q[1] * q[1] + q[0] * q[0]));
 
   /** Turns the view with the right stick or the mouse. */
@@ -119,25 +121,25 @@ export function createInput(canvas: HTMLCanvasElement, s: Settings): BrInput {
       let go = 0; if (dir !== dirWas) { go = dir; rep = 0.36; } else if (dir && (rep -= dt) <= 0) { go = dir; rep = 0.085; } dirWas = dir; menu.up = go === 1; menu.down = go === 2; menu.left = go === 3; menu.right = go === 4;
       menu.ok = edge[B.A] || now.has('Enter') || now.has('NumpadEnter') || now.has('Space'); menu.back = edge[B.B] || now.has('Escape') || now.has('Backspace'); menu.tabL = edge[B.LB] || now.has('KeyQ'); menu.tabR = edge[B.RB] || now.has('KeyE'); menu.alt = edge[B.X] || now.has('KeyX'); menu.alt2 = edge[B.Y] || now.has('KeyF');
       menu.scroll = wheel; menu.lx = L.x || nx; menu.ly = L.y || ny; menu.rx = R.x; menu.ry = R.y; menu.zoom = clamp(rt - lt + (K.has('Equal') ? 1 : 0) - (K.has('Minus') ? 1 : 0), -1, 1);
-      if (frame - applied > 1) { mx = my = 0; } if (!wantLock) mx = my = 0;
+      if (frame - applied > 1) { mx = my = 0; I.wheel.open = false; } for (const b of carried) if (!down[b]) carried.delete(b); if (!wantLock) mx = my = 0;
     },
     apply(m, me, i, dt, prompts, zoom) {
       if (m !== lastMatch) { lastMatch = m; I.marker = null; run = aiming = false; held = 0; I.wheel.open = false; }
       if (frame - applied > 1) { for (const id of STALE) if (isDown(id) && !isHit(id)) stale.add(id); for (const k in timers) timers[k] = 0; aiming = false; lastCrouch = -9; rollX = rollZ = rollFor = 0; stick = -1; I.wheel.open = false; } applied = frame; I.holding = 0;
-      const drive = me.state === 'vehicle', foot = me.state === 'ground', w = I.wheel;
+      const drive = me.state === 'vehicle', foot = me.state === 'ground', w = I.wheel; if (drive !== rode) { rode = drive; for (const id of ['fire', 'aim', 'gas', 'brake']) if (down[btn(id)]) carried.add(btn(id)); }
       const kx = (K.has(code('right')) ? 1 : 0) - (K.has(code('left')) ? 1 : 0), ky = (K.has(code('forward')) ? 1 : 0) - (K.has(code('back')) ? 1 : 0); let x = L.x + kx, z = -L.y + ky; const l = Math.hypot(x, z); if (l > 1) { x /= l; z /= l; }
       i.jumpHeld = false; i.sprint = false; i.fire = i.aim = false;
       if (w.open) { wx += R.x * dt * 12 + mx * 0.02; wy += R.y * dt * 12 + my * 0.02; if (Math.hypot(R.x, R.y) > 0.45) { wx = R.x; wy = R.y; } const q = Math.hypot(wx, wy); if (q > 1) { wx /= q; wy /= q; } if (q > 0.4) w.pick = Math.abs(wx) > Math.abs(wy) ? wx > 0 ? 1 : 3 : wy > 0 ? 2 : 0; if (!foot) w.open = false; }
       else turn(m, me, i, dt, zoom);
       if (drive) {
-        const v = m.vehicles[me.vehicle], t = kx, rate = dt * (t * steer < 0 || !t ? 7 : 3.4); steer += clamp(t - steer, -rate, rate); const g = Math.sign(L.x) * Math.pow(Math.abs(L.x), 1.4); i.mx = clamp(g + steer, -1, 1); const gas = btn('gas'), brk = btn('brake'), val = (b: number) => b === B.RT ? rt : b === B.LT ? lt : down[b] ? 1 : 0; i.mz = clamp(Math.max(val(gas), K.has(code('gas')) ? 1 : 0) - Math.max(val(brk), K.has(code('brake')) ? 1 : 0), -1, 1); i.jumpHeld = on('handbrake');
+        const v = m.vehicles[me.vehicle], t = kx, rate = dt * (t * steer < 0 || !t ? 7 : 3.4); steer += clamp(t - steer, -rate, rate); const g = Math.sign(L.x) * Math.pow(Math.abs(L.x), 1.4); i.mx = clamp(g + steer, -1, 1); const gas = btn('gas'), brk = btn('brake'), val = (b: number) => carried.has(b) ? 0 : b === B.RT ? rt : b === B.LT ? lt : down[b] ? 1 : 0; i.mz = clamp(Math.max(val(gas), K.has(code('gas')) ? 1 : 0) - Math.max(val(brk), K.has(code('brake')) ? 1 : 0), -1, 1); i.jumpHeld = on('handbrake');
         if ((isHit('leave') && !stale.has('leave')) || (edge[B.B] && btn('handbrake') !== B.B && btn('gas') !== B.B && btn('brake') !== B.B)) act(i, { k: 'leave' });
         // hands off the right stick: the view swings back behind the vehicle
         if (v && idle > 1.3 && Math.abs(v.speed) > 3) { const k = Math.min(1, dt * 1.8) * clamp((idle - 1.3) * 2, 0, 1), y = vehicleYaw(v.q); i.yaw = wrapAngle(i.yaw + wrapAngle(y - i.yaw) * k); i.pitch += (-0.12 - i.pitch) * k * 0.7; }
       } else {
         steer = 0; i.mx = x; i.mz = z; if (isHit('sprint') && down[btn('sprint')]) run = !run; if (z < 0.35 || l < 0.6) run = false; i.sprint = run || (K.has(code('sprint')) && z > 0.1);
         if (rollFor > 0 || rollX || rollZ) { rollFor -= dt; if (rollFor <= 0 && me.move.k !== 'roll') rollX = rollZ = 0; else if (l < 0.3) { i.mx = rollX; i.mz = rollZ; } }
-        if (foot) { if (s.toggleAim && I.device === 'keys') { if (now.has(code('aim'))) aiming = !aiming; if (me.held < 0 || run) aiming = false; i.aim = aiming; } else i.aim = isDown('aim'); i.fire = on('fire') && !w.open; if (i.aim || i.fire) run = false; onFoot(m, me, i, prompts); }
+        if (foot) { if (s.toggleAim && I.device === 'keys') { if (now.has(code('aim'))) aiming = !aiming; if (me.held < 0 || run) aiming = false; i.aim = aiming; } else i.aim = firm('aim'); i.fire = on('fire') && firm('fire') && !w.open; if (i.aim || i.fire) run = false; onFoot(m, me, i, prompts); }
         else if (me.state === 'swim') { if (isHit('jump')) act(i, { k: 'jump' }); i.jumpHeld = on('jump'); if (isHit('use') && prompts.length) take(i, prompts[0]); }
         else if (me.state === 'plane' || me.state === 'freefall') { if ((isHit('jump') && !stale.has('jump')) || (isHit('use') && !stale.has('use'))) act(i, { k: me.state === 'plane' ? 'exitPlane' : 'chute' }); }
       }
