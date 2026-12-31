@@ -29,7 +29,7 @@ app.whenReady().then(() => {
   session.defaultSession.webRequest.onBeforeRequest((d, cb) => cb({ cancel: !/^(file|data|blob|devtools):/.test(d.url) }));
   session.defaultSession.setPermissionRequestHandler((_w, p, cb) => cb(p === 'pointerLock' || p === 'fullscreen'));
   powerSaveBlocker.start('prevent-display-sleep'); // playing on a controller does not count as activity for macOS
-  app.setAboutPanelOptions({ applicationName: 'Battle Royale', applicationVersion: app.getVersion(), copyright: 'KHK Studios' });
+  app.setAboutPanelOptions({ applicationName: 'Battle Royale', applicationVersion: app.getVersion(), copyright: 'khkstudios' });
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     { label: app.name, submenu: [{ role: 'about' }, { type: 'separator' }, { role: 'hide' }, { role: 'hideOthers' }, { role: 'unhide' }, { type: 'separator' }, { role: 'quit' }] },
     { label: 'View', submenu: [{ role: 'togglefullscreen' }, ...(app.isPackaged ? [] : [{ role: 'reload' }, { role: 'toggleDevTools' }])] },

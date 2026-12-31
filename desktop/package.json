@@ -3,7 +3,7 @@
   "productName": "Battle Royale",
   "version": "1.1.1",
   "description": "Offline low-poly battle royale for Mac, made for an Xbox controller.",
-  "author": "KHK Studios",
+  "author": "khkstudios",
   "private": true,
   "type": "module",
   "main": "./out/main.js",

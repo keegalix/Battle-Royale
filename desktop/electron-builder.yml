@@ -1,7 +1,7 @@
 # `npm run dist` → dist/Battle Royale-<version>-arm64.dmg. Set up the same way as RC Flight Sim.
 appId: com.khkstudios.battleroyale.mac
 productName: Battle Royale
-copyright: KHK Studios
+copyright: khkstudios
 directories: { output: dist, buildResources: build }
 files: [out/**, package.json]
 mac:
