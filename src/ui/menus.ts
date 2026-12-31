@@ -1,5 +1,5 @@
-// All the menus: start, before a match, units, pause, settings, controls, out, results.
-import { DIFFICULTIES, type MatchState, type Pawn } from '../shared/types.ts';
+// The menus: start, before a match, units, pause, settings, controls. The end of a match is in ending.ts, the statistics in stats.ts.
+import { DIFFICULTIES, type MatchState } from '../shared/types.ts';
 import { OUTFITS } from '../shared/outfits.ts';
 import type { Device, UiHost } from '../shared/view.ts';
 import type { BrInput, Menu } from '../input/index.ts';
@@ -11,16 +11,17 @@ import { can, type Acts, type Nav } from './nav.ts';
 import { change, part, TABS, type Option } from './options.ts';
 import { PadView } from './padview.ts';
 import { unitPicture } from './pictures.ts';
-import { loadBest, type Result } from './records.ts';
+import { loadBest } from './records.ts';
 import { LEVEL, TIME_NAME } from './words.ts';
 
 export interface Page { el: HTMLElement; open(): void; tick?(dt: number, u: Menu): boolean | void; back?(): void }
 export interface Kit { host: UiHost; input: BrInput; nav: Nav; go(page: string): void; say(t: string): void }
-const button = (label: string, key: string, a: Acts, cls = '') => can(h('button', 'btn ' + cls, h('b', '', label)), key, a), keys = (...l: [string, string][]) => html('footer', 'keys', l.map(([k, t]) => `<span>${k.split(' ').map(g).join('')}${t}</span>`).join(''));
-const sheet = (cls: string, title: string, ...kids: Kid[]) => h('section', 'sheet ' + cls, html('header', '', `<h1>${title}</h1>`), ...kids);
+export const button = (label: string, key: string, a: Acts, cls = '') => can(h('button', 'btn ' + cls, h('b', '', label)), key, a);
+export const keys = (...l: [string, string][]) => html('footer', 'keys', l.map(([k, t]) => `<span>${k.split(' ').map(g).join('')}${t}</span>`).join(''));
+export const sheet = (cls: string, title: string, ...kids: Kid[]) => h('section', 'sheet ' + cls, html('header', '', `<h1>${title}</h1>`), ...kids);
 
 export function home(k: Kit): Page {
-  const best = h('p', 'best'), list = h('nav', 'homelist', button('Play', 'play', { ok: () => k.go('setup') }), button('Choose unit', 'units', { ok: () => k.go('units') }), button('Settings', 'settings', { ok: () => k.go('settings') }), button('Controls', 'controls', { ok: () => k.go('controls') }), k.host.canQuit && button('Quit', 'quit', { ok: () => k.host.quit() })), unit = h('p', 'homeunit'), pic = h<HTMLImageElement>('img'), el = h('section', 'home', html('h1', 'title', 'Battle<br>Royale'), list, best), side = h('div', 'homeside', pic, unit), all = h('div', 'homeall', el, side, keys(['ok', 'Choose'])); pic.alt = '';
+  const best = h('p', 'best'), list = h('nav', 'homelist', button('Play', 'play', { ok: () => k.go('setup') }), button('Choose unit', 'units', { ok: () => k.go('units') }), button('Statistics', 'stats', { ok: () => k.go('stats') }), button('Settings', 'settings', { ok: () => k.go('settings') }), button('Controls', 'controls', { ok: () => k.go('controls') }), k.host.canQuit && button('Quit', 'quit', { ok: () => k.host.quit() })), unit = h('p', 'homeunit'), pic = h<HTMLImageElement>('img'), el = h('section', 'home', html('h1', 'title', 'Battle<br>Royale'), list, best), side = h('div', 'homeside', pic, unit), all = h('div', 'homeall', el, side, keys(['ok', 'Choose'])); pic.alt = '';
   return { el: all, open() { const b = loadBest(), o = OUTFITS.find(q => q.id === k.host.settings.outfit)!; text(best, b.games ? `Best: ${nth(b.place)} place, ${plural(b.kills, 'elimination')}. ${plural(b.games, 'match', 'matches')}, ${plural(b.wins, 'win')}.` : '49 others, one island, one winner.'); unit.replaceChildren(h('b', '', o.name), h('span', '', o.country)); pic.src = unitPicture(OUTFITS.indexOf(o), false); k.nav.enter(list, lastHome); }, tick() { lastHome = k.nav.cur?.dataset.k ?? lastHome; } };
 }
 let lastHome = 'play';
@@ -60,13 +61,4 @@ export function controls(k: Kit): Page {
   };
   const flip = () => { dev = dev === 'pad' ? 'keys' : 'pad'; draw(); say(''); }; (['Controller', 'Keyboard and mouse'] as const).forEach((n, i) => { const e = h('button', 'tab', n); e.addEventListener('click', () => { if (!wait && (i === 0) !== (dev === 'pad')) flip(); }); tabs.append(e); });
   return { el, open() { dev = k.input.device; draw(); say(''); }, tick(_d, u) { if (wait) return true; if (u.tabL || u.tabR) { flip(); k.nav.sound('move'); } if (u.alt2) { reset(s, dev); k.host.save(); draw(k.nav.cur?.dataset.k); say(dev === 'pad' ? 'Every button is back where it was.' : 'Every key is back where it was.'); } return; } };
-}
-const facts = (r: Result, beat: string[]) => { const cell = (v: string, n: string, k: string) => h('div', beat.includes(k) ? 'fact new' : 'fact', h('b', '', v), h('span', '', beat.includes(k) ? n + ', your best' : n)); return h('div', 'facts', cell(String(r.kills), r.kills === 1 ? 'elimination' : 'eliminations', 'kills'), cell(String(Math.round(r.damage)), 'damage done', 'damage'), cell(clock(r.time), 'survived', 'time')); };
-export function dead(k: Kit): Page & { fill(r: Result, story: string, beat: string[]): void } {
-  const place = h('h1'), of = h('p', 'of'), story = h('p', 'story'), box = h('div'), list = h('nav', 'homelist small'), watch = button('Watch the rest', 'watch', { ok: () => k.host.spectate(0) }); list.append(button('Next match', 'next', { ok: () => k.host.start() }), watch, button('Main menu', 'menu', { ok: () => k.host.toMenu() }));
-  return { el: h('section', 'home dead', place, of, story, box, list, keys(['ok', 'Choose'])), fill(r, t, beat) { text(place, nth(r.place)); text(of, `of ${r.of}`); text(story, t); box.replaceChildren(facts(r, beat)); }, open() { show(watch, (k as any).match?.phase !== 'over'); k.nav.enter(list, 'next'); }, tick() { const over = (k as any).match?.phase === 'over'; if (over) { show(watch, false); k.nav.settle(); } } };
-}
-export function results(k: Kit): Page & { fill(r: Result, winner: Pawn | null, beat: string[]): void } {
-  const top = h('h1'), sub = h('p', 'story'), box = h('div'), best = h('p', 'best'), list = h('nav', 'homelist small'); list.append(button('Next match', 'next', { ok: () => k.host.start() }), button('Main menu', 'menu', { ok: () => k.host.toMenu() })); const el = h('section', 'sheet results', top, sub, box, best, list, keys(['ok', 'Choose']));
-  return { el, fill(r, w, beat) { flag(el, 'won', r.won); text(top, r.won ? 'Last one standing' : `${nth(r.place)} of ${r.of}`); const u = w ? OUTFITS[w.skin % OUTFITS.length] : null; text(sub, r.won ? `You outlasted ${r.of - 1} others on ${LEVEL[r.level][0].toLowerCase()} difficulty.` : w ? `${w.name} won, dressed as ${u!.name}, with ${plural(w.kills, 'elimination')}.` : 'Nobody was left standing.'); box.replaceChildren(facts(r, beat)); const b = loadBest(); text(best, `All matches: ${plural(b.games, 'match', 'matches')}, ${plural(b.wins, 'win')}, best place ${nth(b.place)}, most eliminations ${b.kills}, most damage ${Math.round(b.damage)}.`); }, open() { k.nav.enter(list, 'next'); } };
 }

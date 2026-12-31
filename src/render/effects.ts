@@ -3,6 +3,7 @@ import type { Frame, Layer, Stage } from '../shared/view.ts';
 import type { World } from '../shared/types.ts';
 import { createCircle } from './fx/circle.ts';
 import { createClouds } from './fx/clouds.ts';
+import { createConfetti } from './fx/confetti.ts';
 import { MOST } from './fx/data.ts';
 import { Marks, Rings } from './fx/ground.ts';
 import { createImpacts } from './fx/impacts.ts';
@@ -15,7 +16,7 @@ import { gustAt, WIND } from './motion/wind.ts';
 const AIR = 1.05;
 declare const __DEV__: boolean;
 export function createEffects(stage: Stage, world: World): Layer {
-  const puffs = new Puffs(stage, lump(0), MOST.puffs[2]), chips = new Chips(stage, rod(), MOST.chips[2], (x, y, z) => world.floor(x, y, z, 0.1)), marks = new Marks(stage), rings = new Rings(stage), shots = createShots(stage, puffs, chips), hits = createImpacts(stage, world, puffs, chips, marks, rings), clouds = createClouds(stage, puffs), circle = createCircle(stage);
+  const puffs = new Puffs(stage, lump(0), MOST.puffs[2]), chips = new Chips(stage, rod(), MOST.chips[2], (x, y, z) => world.floor(x, y, z, 0.1)), marks = new Marks(stage), rings = new Rings(stage), shots = createShots(stage, puffs, chips), hits = createImpacts(stage, world, puffs, chips, marks, rings), clouds = createClouds(stage, puffs), circle = createCircle(stage), confetti = createConfetti(stage, world);
   let told = false; const stats = { cost: 0, clear() { puffs.clear(); chips.clear(); marks.clear(); rings.clear(); } }; if (__DEV__) (window as unknown as { brFx: unknown }).brFx = stats;
   const onVehicle = (f: Frame, x: number, y: number, z: number) => { for (const v of f.match.vehicles) if ((v.pos.x - x) ** 2 + (v.pos.z - z) ** 2 < 9 && Math.abs(v.pos.y + 0.8 - y) < 2) return true; return false; };
   const events = (f: Frame) => {
@@ -35,13 +36,13 @@ export function createEffects(stage: Stage, world: World): Layer {
     }
   };
   return {
-    reset(m) { puffs.clear(); chips.clear(); marks.clear(); rings.clear(); shots.reset(m); clouds.reset(m); circle.reset(); },
-    leave() { circle.reset(); },
+    reset(m) { puffs.clear(); chips.clear(); marks.clear(); rings.clear(); shots.reset(m); clouds.reset(m); circle.reset(); confetti.clear(); },
+    leave() { circle.reset(); confetti.clear(); },
     update(f) {
       // looks never stop a match: a fault is told once
       try {
         const t0 = __DEV__ ? performance.now() : 0, q = stage.quality, g = gustAt(f.eye.x, f.eye.z) * AIR, wx = WIND.value.x * g, wz = WIND.value.y * g; puffs.most = MOST.puffs[q]; chips.most = MOST.chips[q];
-        events(f); shots.update(f, wx, wz); clouds.update(f); circle.update(f); puffs.update(f.dt, WIND.value.x * AIR, WIND.value.y * AIR, f.eye, f.t); chips.update(f.dt, wx, wz); marks.update(f.dt); rings.update(f.dt, f.t); if (__DEV__) stats.cost += (performance.now() - t0 - stats.cost) * 0.05;
+        events(f); shots.update(f, wx, wz); clouds.update(f); circle.update(f); puffs.update(f.dt, WIND.value.x * AIR, WIND.value.y * AIR, f.eye, f.t); chips.update(f.dt, wx, wz); marks.update(f.dt); rings.update(f.dt, f.t); confetti.update(f, wx, wz); if (__DEV__) stats.cost += (performance.now() - t0 - stats.cost) * 0.05;
       } catch (e) { if (!told) { told = true; console.error('effects:', e); } }
     },
   };

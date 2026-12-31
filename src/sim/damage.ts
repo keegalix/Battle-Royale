@@ -21,7 +21,7 @@ export function hurt(m: Match, p: Pawn, amount: number, by: number, how: How, pa
   const lost = Math.min(p.health, amount), b = m.body[p.id]; p.health -= amount; p.lastHurt = m.time;
   if (by >= 0 && by !== p.id) { p.lastHurtBy = by; b.credit = m.time; m.pawns[by].damage += lost; }
   if (!where) { at.x = p.pos.x; at.y = p.pos.y + eyeHeight(p) * 0.7; at.z = p.pos.z; where = at; }
-  m.emit({ k: 'hit', who: p.id, by, part, amount: lost, armour: took, broke, x: where.x, y: where.y, z: where.z });
+  m.emit({ k: 'hit', who: p.id, by, how, part, amount: lost, armour: took, broke, x: where.x, y: where.y, z: where.z });
   if (p.health <= 0) knockOut(m, p, by, how, part === 'head');
   return lost;
 }

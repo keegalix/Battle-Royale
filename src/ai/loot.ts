@@ -34,7 +34,7 @@ export function worthTo(n: Nature, p: Pawn, s: Stack): number {
 }
 export class Loot {
   /** what the hand reaches for */ item = -1; crate = -1; at: Vec3 = v3(); private worth = 0; private nextPick = 0; private tried = 0; private no: number[] = []; private scanAt = 0;
-  area: Area | null = null; private done = new Uint8Array(80); private searched: Uint8Array; private spot = -1; private bare = 0; since = 0; private lastPick = -99; private askAt = 0;
+  area: Area | null = null; private done = new Uint8Array(160); private searched: Uint8Array; private spot = -1; private bare = 0; since = 0; private lastPick = -99; private askAt = 0;
   constructor(o: Mind) { this.searched = new Uint8Array(o.office.lore.areas.length); }
   /** Has enough to stop going from house to house. */
   ready(o: Mind) { const p = o.me, i = p.inv, main = i.weapons[0] || i.weapons[1]; if (!main || !armed(p)) return false; const a = WEAPON_INFO[main.id].ammo, full = i.ammo[a] >= wantRounds(p, a) * 0.5; return full && !!(i.vest || i.helmet) && i.heals.bandage + i.heals.medkit * 3 >= 3 && (!!(i.weapons[0] && i.weapons[1]) || o.now - o.landed > 60 + o.n.bold * 60) || full && o.now - o.landed > PACE.sated; }

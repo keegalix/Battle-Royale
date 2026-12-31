@@ -135,7 +135,7 @@ export interface Smoke { x: number; y: number; z: number; /** current radius */ 
 export type SimEvent =
   | { k: 'shot'; who: number; weapon: WeaponId; x: number; y: number; z: number; dx: number; dy: number; dz: number; quiet: boolean }
   | { k: 'impact'; x: number; y: number; z: number; nx: number; ny: number; nz: number; surface: Surface }
-  | { k: 'hit'; who: number; by: number; part: HitPart; amount: number; armour: boolean; broke: boolean; x: number; y: number; z: number }
+  | { k: 'hit'; who: number; by: number; /** by what: the same words as in 'out' */ how: WeaponId | ThrowId | 'melee' | 'zone' | 'fall' | 'drown' | 'vehicle' | 'explosion'; part: HitPart; amount: number; armour: boolean; broke: boolean; x: number; y: number; z: number }
   | { k: 'out'; who: number; by: number; how: WeaponId | ThrowId | 'melee' | 'zone' | 'fall' | 'drown' | 'vehicle' | 'explosion'; head: boolean; left: number; distance: number }
   | { k: 'step'; who: number; surface: Surface; /** 0..1, can be heard up to 45 m x loud */ loud: number; x: number; y: number; z: number }
   | { /** a blow lands, or misses, at the moment of contact */ k: 'melee'; who: number; on: 'air' | 'person' | 'wall'; surface: Surface; x: number; y: number; z: number }

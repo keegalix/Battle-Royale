@@ -1,0 +1,20 @@
+// Both ends through the real rules with the controller: recordings, how long the pictures take, what is drawn, and whether the first press works. PART=win,out
+import { lib } from './ending-lib.mjs';
+export default async api => {
+  const { ev, wait, ok, log, ready, until, press, frames } = api, L = lib(api), want = n => !process.env.PART || process.env.PART.split(',').includes(n), film = !process.env.NOFILM; await ready(); await until('br.ui.mapReady', 20000); await api.pad({});
+  const tellt = async (n, f) => { log(n, JSON.stringify(f)); ok(f.max < 33.4 || film, `${n}: longest picture ${f.max} ms, ${f.over33} over 33`); }, calls = () => ev('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r(br.info()))))'), hide = `(()=>{let n=0,t=0;const R=br.stage.renderer;return br.info()})()`;
+  const rec = async (n, fn, k) => film ? api.record(n, fn, k) : fn();
+  if (want('win')) {
+    await L.start({ hour: +(process.env.HOUR || 16.5), players: 12 }, `const n=w.nearestWalkable(60,300);to(p,n.x,n.y,n.z,.6);`); await wait(1200); const a = await calls(); let b; const f = await frames(() => rec('win', async () => { await wait(400); await L.circle('q=>q!==p'); await wait(2600); b = await calls(); await wait(5200); }, 32)); await tellt('win', f); const c = await calls(); log('before', JSON.stringify(a)); log('at the title', JSON.stringify(b)); log('with the page', JSON.stringify(c)); ok(b.programs === a.programs && c.programs === a.programs, `no new shader: ${a.programs} ${b.programs} ${c.programs}`); ok(await L.screen() === 'results' && await L.on() === 'next', 'the page is there, Next match is chosen'); await press(13); ok(await L.on() === 'menu', 'down'); await press(12); await press(0); await wait(300); ok(await L.screen() === 'game', 'A starts the next match'); ok(await ev(`br.match.phase!=='over'`), 'a new one');
+    // skipping the title: one press for the page, and a second one straight after it does nothing
+    await L.start({ players: 6 }); await L.circle('q=>q!==p'); await L.until('results'); await press(0); ok(!(await L.on()), 'too early a press does nothing'); await wait(1250); await press(0); ok(await L.on() === 'next' && await L.screen() === 'results', 'A brings the page'); await press(0); ok(await L.screen() === 'results', 'mashing does not start a match'); await wait(400); await press(0); await wait(250); ok(await L.screen() === 'game', 'then it does');
+  }
+  if (want('out')) {
+    await L.start({ hour: 13, players: 12 }, `const n=w.nearestWalkable(60,300);to(p,n.x,n.y,n.z,.6);`); await wait(900); const f = await frames(() => rec('out', async () => { await wait(400); await L.gunned(7); await L.until('dead'); await wait(3600); }, 24)); await tellt('out', f); ok(await L.on() === 'next', 'Next match is chosen'); { const t = await ev(`document.querySelector('.end.out .band').innerText`); log(t.replace(/\s+/g, ' ')); ok(/got you with a Goshawk/.test(t), 'a real rifle shot is told as one'); } await press(13); await press(0); await wait(500); ok(await L.screen() === 'game', 'watching'); await press(1); await wait(250); ok(await L.screen() === 'dead', 'B back'); await wait(150); await press(0); await wait(250); ok(await L.screen() === 'game' && await L.get(`p.state!=='dead'`), 'and A at once starts the next match');
+    // first press after the guard
+    await L.start({ players: 12 }); await L.shot(7); await L.until('dead'); await wait(1260); await press(0); await wait(250); ok(await L.screen() === 'game' && await L.get(`p.state!=='dead'`), 'the first press after 1.2 s counts');
+    // both left go out in the same step
+    await L.start({ players: 2 }); await L.run(`for(const q of m.pawns){q.health=0.01}m.zone.phase='shrink';m.zone.left=60;m.zone.x=m.zone.z=m.zone.nx=m.zone.nz=950;m.zone.r=2;m.zone.nr=1;m.zone.dps=5;`); await L.until('dead'); await wait(800); await api.shot('both-out'); log(await L.get('({w:m.winner,place:p.place})'), await ev(`document.querySelector('.end.out .etop').innerText`)); ok(!(await L.faults()).length, 'nothing over each other');
+  }
+  log('errors', api.errors.length);
+};

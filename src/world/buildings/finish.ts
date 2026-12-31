@@ -109,12 +109,17 @@ export function finish(d: Draft, flipped: boolean, theme: string): Plan {
   return { type: d.type, variant: d.variant, mirror: flipped, w: d.w, d: d.d, theme, ys: d.ys, height: Math.max(d.height, d.ys[d.ys.length - 1]), walls: d.walls, slabs: d.slabs, flights: d.flights, rails: d.rails, roofs: d.roofs, rooms: d.rooms, items: d.items, boxes, doors, nav: kept, loot: pickLoot(d, spots, kept, boxes, levels.map(l => l.y), d.rng), windows, problems };
 }
 
+/** rooms people only walk through: nothing is promised there */ const PASSAGE = new Set(['corridor', 'landing', 'stairwell']);
+/** one place for loot for every so many square metres of a room, at least one and at most `most` a room */ const ROOMY = { each: 34, most: 3 };
+/** Where loot may lie: first something in every room, then more until the level has what its plan asks for. */
 function pickLoot(d: Draft, spots: { x: number; y: number; z: number; level: number; top: boolean }[], nav: PlanNode[], boxes: PlanBox[], ys: number[], rng: Rng): number[][] {
   const out: number[][] = []; for (let i = spots.length - 1; i > 0; i--) { const j = rng.int(0, i); [spots[i], spots[j]] = [spots[j], spots[i]]; }
-  ys.forEach((y, li) => { const want = d.quota[li] ?? 0, near = nav.filter(n => Math.abs(n.y - y) < 0.05); let got = 0, tops = 0;
-    for (const apart of [2.6, 1.5, 0.8]) for (const s of spots) { if (got >= want) break; if (s.level !== li || (s.top && tops >= Math.ceil(want * 0.5)) || out.some(o => Math.abs(o[1] - s.y) < 2 && Math.hypot(o[0] - s.x, o[2] - s.z) < apart)) continue;
+  ys.forEach((y, li) => { const near = nav.filter(n => Math.abs(n.y - y) < 0.05); let want = 0, got = 0, tops = 0;
+    const fill = (r: readonly number[] | null) => { for (const apart of [2.6, 1.5, 0.8]) for (const s of spots) { if (got >= want) break; if (s.level !== li || (r && (s.x < r[0] || s.x > r[2] || s.z < r[1] || s.z > r[3])) || (s.top && tops >= Math.ceil(want * 0.5)) || out.some(o => Math.abs(o[1] - s.y) < 2 && Math.hypot(o[0] - s.x, o[2] - s.z) < apart)) continue;
       if (!near.some(n => Math.hypot(n.x - s.x, n.z - s.z) < (s.top ? 2.6 : 4.2) && clear(boxes, n, s))) continue; if (boxes.some(b => s.x > b.x0 - 0.1 && s.x < b.x1 + 0.1 && s.z > b.z0 - 0.1 && s.z < b.z1 + 0.1 && b.y1 > s.y + 0.01 && b.y0 < s.y + 0.35)) continue;
-      out.push([s.x, s.y, s.z]); got++; if (s.top) tops++; } });
+      out.push([s.x, s.y, s.z]); got++; if (s.top) tops++; } };
+    if (d.quota[li]) for (const m of d.rooms) { const area = (m.r[2] - m.r[0]) * (m.r[3] - m.r[1]); if (Math.abs(m.y - y) > 0.3 || PASSAGE.has(m.kind) || area < 3) continue; got = 0; want = Math.max(1, Math.min(ROOMY.most, Math.round(area / ROOMY.each))); fill(m.r); }
+    got = out.filter(o => o[1] > y - 0.1 && o[1] < y + 2).length; want = d.quota[li] ?? 0; fill(null); });
   return out;
 }
 /** from eye height over a node down to the spot: is there anything in between? */

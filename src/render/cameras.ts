@@ -11,6 +11,7 @@ import { rayHit } from '../sim/vehicleHits.ts';
 import type { Match } from '../sim/match.ts';
 import { tuned } from '../sim/weaponStats.ts';
 import { createDriveCamera } from './driveCamera.ts';
+import { createPodium } from './fx/podium.ts';
 import { leavesOf } from './motion/leaves.ts';
 import { between, betweenAngle, bump, ease, near, setStepped, spring, springTo, stepped, toward } from './motion/ease.ts';
 
@@ -46,7 +47,7 @@ const PLACES = [[1, 1, 0, 0], [1, 1, 0.5, 0.12], [0.55, 1, 0, 0.26], [0.55, 1, 0
 const FEEL = [[0.07, 0.12], [0.16, 0.34], [0.3, 0.62], [0.5, 0.88]] as const;
 
 export function createCameraRig(world: World): CameraRig {
-  const leaves = leavesOf(world.trees), drive = createDriveCamera(world), cost = new Float64Array(PLACES.length);
+  const leaves = leavesOf(world.trees), drive = createDriveCamera(world), end = createPodium(world, leaves), cost = new Float64Array(PLACES.length);
   const hit: RayHit = { t: 0, x: 0, y: 0, z: 0, nx: 0, ny: 0, nz: 0, surface: 'grass', what: 'ground' }, SIGHT = { sight: true }, o = v3(), d = v3(), aim = v3(), more = v3(), look = new THREE.Matrix4(), UP = new THREE.Vector3(0, 1, 0), tgt = new THREE.Vector3(), view: View = { ...VIEWS.swim };
   const yaw = stepped(), pitch = stepped(), kickYaw = stepped(), kickPitch = stepped(), ads = stepped(), eye = spring(1.65), back = spring(REST.back), right = spring(REST.right), up = spring(REST.up), dip = spring(), wide = spring(), roll = spring(), arm = spring(1);
   let wish = false, who = -1, tick = -1, inEyes = 0, aimed = 0, mag = 1, glass = 0, held = 0, offY = 0, slope = 0, lastY = 0, ground = true, wet = false, fallV = 0, inv = 0.02, rollSide = 1, side = 0, spot = 0, turnOf = 0, settled = 0;
@@ -69,7 +70,7 @@ export function createCameraRig(world: World): CameraRig {
     get firstPerson() { return inEyes > 0.92; },
     // asking for what is already wished means the button was pressed again while gliding: turn round
     set firstPerson(v: boolean) { wish = who >= 0 && v === wish && v !== inEyes > 0.92 ? !v : v; },
-    reset() { who = -1; tick = -1; rig.zoom = 1; ownBody.id = -1; },
+    reset() { who = -1; tick = -1; rig.zoom = 1; ownBody.id = -1; end.reset(); },
     update(cam: THREE.PerspectiveCamera, m: MatchState, me: Pawn, a: number, dt: number, s: Settings) {
       const X = lerp(me.prev.x, me.pos.x, a), Y = lerp(me.prev.y, me.pos.y, a), Z = lerp(me.prev.z, me.pos.z, a), snap = who !== me.id, fresh = m.tick !== tick, i = me.intent; tick = m.tick;
       if (snap) { who = me.id; setStepped(yaw, i.yaw); setStepped(pitch, i.pitch); setStepped(kickYaw, me.kickYaw); setStepped(kickPitch, me.kickPitch); setStepped(ads, me.ads); offY = slope = 0; lastY = Y; ground = me.grounded; fallV = 0; }
@@ -85,7 +86,7 @@ export function createCameraRig(world: World): CameraRig {
       const roll01 = me.move.k === 'roll' ? clamp((me.move.t - (1 - a) / 60) / Math.max(0.1, me.move.total), 0, 1) : 0, tuck = me.move.k === 'roll' ? bump(0, 0.34, 0.5, 1, roll01) : 0;
       if (me.state === 'ground') { const low = me.stance === 'prone' ? 0.42 : me.stance === 'crouch' ? 0.1 : 0; view.back = lerp(REST.back + (i.sprint && !me.ads ? 0.25 : 0), TIGHT.back, e); view.right = lerp(REST.right, TIGHT.right, e); view.up = lerp(REST.up + low, TIGHT.up + low * 0.6, e); view.eye = me.move.k === 'roll' ? 0.72 : EYE[me.stance]; view.first = true; }
       else Object.assign(view, VIEWS[me.state]);
-      const goal = wish && view.first ? 1 : 0; if (snap) { inEyes = goal; eye.x = view.eye; back.x = view.back; right.x = view.right; up.x = view.up; spot = 0; side = view.right; eye.v = back.v = right.v = up.v = dip.x = dip.v = wide.x = wide.v = roll.x = roll.v = 0; held = 0; inv = 0.02; glide = goal; }
+      const goal = wish && view.first && !(m.phase === 'over' && m.winner === me.id) ? 1 : 0; if (snap) { inEyes = goal; eye.x = view.eye; back.x = view.back; right.x = view.right; up.x = view.up; spot = 0; side = view.right; eye.v = back.v = right.v = up.v = dip.x = dip.v = wide.x = wide.v = roll.x = roll.v = 0; held = 0; inv = 0.02; glide = goal; }
       glide = toward(glide, goal, dt / 0.3); inEyes = 1 - (1 - ease(glide)) * (1 - through);
       springTo(eye, view.eye, me.state !== 'ground' ? 8 : me.move.k === 'roll' ? 16 : me.stance === 'prone' || eye.x < 0.7 ? 9 : 17, dt); const cosY = Math.cos(vy), sinY = Math.sin(vy);
       // a better place behind the shoulder? Two are looked at in every picture, and one is only taken when it stays better for a moment
@@ -127,7 +128,9 @@ export function createCameraRig(world: World): CameraRig {
       // ---- lens
       rig.zoom = Math.pow(1 + (mag - 1) * lerp(0.8, 1, Math.max(glass, inEyes)), e); springTo(wide, i.sprint && me.ads < 0.05 && me.grounded && Math.hypot(me.vel.x, me.vel.z) > 5 ? 0.05 : 0, 7, dt);
       const fov = Math.atan(Math.tan(s.fov * Math.PI / 360) * (1 + wide.x + drive.wide) / rig.zoom) * 360 / Math.PI; if (Math.abs(cam.fov - fov) > 1e-4) { cam.fov = fov; cam.updateProjectionMatrix(); }
-      const near2 = Math.hypot(cam.position.x - X, cam.position.y - eyeY, cam.position.z - Z); seeThrough.value.set(X, eyeY, Z, (me.state === 'ground' || me.state === 'swim') && inEyes < 0.5 ? 1 : 0); ownBody.id = me.id; ownBody.borrowed = glide < 0.5; ownBody.solid = me.state === 'ground' || me.state === 'swim' ? smooth(0.2, 0.27, near2) : 1;
+      // ---- the match is over for them, won or lost: podium.ts takes over, once the camera is out of the head
+      const ending = end.update(cam, m, me, X, Y, Z, dt, inEyes < 0.02, snap);
+      const near2 = Math.hypot(cam.position.x - X, cam.position.y - eyeY, cam.position.z - Z); seeThrough.value.set(X, eyeY, Z, (ending || me.state === 'ground' || me.state === 'swim') && inEyes < 0.5 ? 1 : 0); ownBody.id = me.id; ownBody.borrowed = glide < 0.5; ownBody.solid = me.state === 'ground' || me.state === 'swim' ? smooth(0.2, 0.27, near2) : 1;
     },
   };
   let glide = 0;

@@ -38,7 +38,7 @@ function begin(over: Partial<MatchOptions> = {}) {
 /** Whoever the camera follows: the player, or after they are out someone still playing. */
 function followed(m: Match): Pawn | null {
   const p = m.pawns[m.player]; if (p && (p.state !== 'dead' || watching < 0)) return p;
-  let w = m.pawns[watching]; if (!w || w.state === 'dead') { w = m.pawns.find(q => q.state !== 'dead' && q.id !== m.player) ?? m.pawns[m.winner]; if (w) watching = w.id; } return w ?? null;
+  let w = m.pawns[watching]; if (!w || w.state === 'dead') { w = m.pawns.find(q => q.state !== 'dead' && q.id !== m.player) ?? m.pawns[m.winner]; if (w) watching = w.id; } return w ?? m.pawns[watching] ?? null;
 }
 const host: UiHost = {
   settings, input, get world() { return world; }, canQuit: !!(window as any).desktop, start: () => begin(), resume() { paused = false; ui.show('game'); input.lock(true); }, toMenu() { match = null; for (const l of layers) l.leave?.(); ui.show('menu'); input.lock(false); },

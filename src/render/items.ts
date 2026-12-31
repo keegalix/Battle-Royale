@@ -10,8 +10,9 @@ import { pixelRing } from './models/ring.ts';
 import { cargoChute, deathCrate, EVERY_ITEM, itemGeo, puff, supplyCrate } from './models/loot.ts';
 
 const NEAR = 62, FAR = 72; // m: loot shrinks away between these two
+const STOREY = 7, UPWARDS = 2.6; // m: what lies further above or below than this is behind floors, and counts as this many times further away
 const FULL = 14, SLACK = 1.07, WIDE = Math.tan(35 * Math.PI / 180); // every detail within this many metres, times the zoom (1 at a field of view of 70 degrees); it is kept until a little further out, so that nothing flickers between two versions
-const MAX = 420, EACH = 0.2 /* s between two looks at what lies near */, BOXES = 160 /* m: boxes of the fallen are drawn this far */, PUFFS = 16, COLUMN = 15 /* s a puff of smoke lasts */;
+const MAX = 1000, EACH = 0.2 /* s between two looks at what lies near */, BOXES = 160 /* m: boxes of the fallen are drawn this far */, PUFFS = 16, COLUMN = 15 /* s a puff of smoke lasts */;
 /** what is remembered of a crate from the sky */
 interface Drop { y: number; was: number; tick: number; landed: number; opened: number }
 
@@ -26,7 +27,7 @@ export function createItems(stage: Stage, _world: World): Layer {
   const sized = (s: number, sy = s) => { for (let i = 0; i < 3; i++) { m[i] *= s; m[4 + i] *= sy; m[8 + i] *= s; } };
   function lay(f: Frame) { // everything lying near, put down again a few times a second
     const e = f.eye; f.match.itemsNear(e.x, e.z, FAR, here); loot.begin(); const R = ring.instanceMatrix.array as Float32Array, C = ring.instanceColor!.array as Float32Array; let n = 0;
-    for (let i = 0; i < here.length && n < MAX; i++) { const g = here[i], id = g.item.id, k = key.get(id); if (k === undefined) continue; const d = Math.hypot(g.x - e.x, g.y - e.y, g.z - e.z), s = Math.min(1, (FAR - d) / (FAR - NEAR)); if (s <= 0.02) continue;
+    for (let i = 0; i < here.length && n < MAX; i++) { const g = here[i], id = g.item.id, k = key.get(id); if (k === undefined) continue; const h = Math.abs(g.y - e.y), d = Math.hypot(g.x - e.x, h > STOREY ? STOREY + (h - STOREY) * UPWARDS : h, g.z - e.z), s = Math.min(1, (FAR - d) / (FAR - NEAR)); if (s <= 0.02) continue;
       turned(p, 0, g.yaw, 0); p.x = g.x; p.y = g.y; p.z = g.z; carried(p, 0, 0.012, 0, m); sized(s * 1.12); loot.put(k, m); kind[n] = k; const o = n * 16, w = wide.get(id)! * s; wideOf[n] = w * 1.7; R.fill(0, o, o + 16); R[o] = R[o + 5] = R[o + 10] = w; R[o + 12] = g.x; R[o + 13] = g.y + 0.02; R[o + 14] = g.z; R[o + 15] = 1; tone.get(id)!.toArray(C, n * 3); here[n++] = g; }
     here.length = n; loot.end(); ring.count = n; ring.instanceMatrix.needsUpdate = ring.instanceColor!.needsUpdate = true; ring.visible = n > 0;
   }

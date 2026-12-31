@@ -6,7 +6,7 @@ import { Match } from '../src/sim/match.ts';
 import { brainAt } from '../src/ai/brain.ts';
 import { DIFFICULTIES, type Difficulty } from '../src/shared/types.ts';
 import { Rng } from '../src/shared/math.ts';
-const w = createWorld(), GUNS = ['falcon', 'hornet', 'marsh', 'sable', 'heron'] as const, N = 120;
+const w = createWorld(), GUNS = ['falcon', 'hornet', 'marsh', 'sable', 'heron'] as const, /** enough that chance alone does not decide: about half of the duels end undecided */ N = 240;
 /** Who of the two is left after at most two minutes: 0, 1 or -1. */
 function duel(a: Difficulty, b: Difficulty, seed: number): { won: number; secs: number } {
   w.resetDoors(); const m = new Match({ seed, difficulty: 'regular', hour: 12, cycle: false, dayMinutes: 20, start: 'ground', players: 2, spectate: true }, w, brainAt(id => id ? b : a)), r = new Rng(seed * 31 + 7), gun = GUNS[seed % GUNS.length], far = r.range(12, 75);

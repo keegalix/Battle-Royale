@@ -24,7 +24,10 @@ export const LOOT: Record<LootZone, readonly Row[]> = {
 export const WITH_WEAPON: Record<AmmoId, { count: number; piles: number }> = { light: { count: 30, piles: 2 }, shell: { count: 10, piles: 2 }, medium: { count: 30, piles: 2 }, heavy: { count: 20, piles: 2 } };
 export const FULL_PILES = 0.55;            // chance of the second pile
 export const FITTED = 0.16;                // chance that a weapon has something fitted, times 2 x heat
-export const ITEMS_ON_MAP = 2600;          // stop once this many things lie about
+export const ITEMS_ON_MAP = 7000;          // stop once this many things lie about
+export const FILLED = { poor: 0.55, rich: 0.8 } as const;   // share of the loot spots that hold something: in the poorest places (heat 0) and the hottest (heat 1)
+/** Chance that a floor of a building surely has a weapon, and surely something to wear or a pack: heat 0, heat 1. Over 1 on purpose: both cities (heat 0.85 and more) are certain. Only floors with at least `spots` places for loot. */
+export const FLOOR = { weapon: [0.4, 1.12], gear: [0.2, 1.15], spots: 2 } as const;
 export const ARMED = { share: 0.14, least: 3, most: 22 } as const;   // weapons that every place must have: this share of its loot spots, within limits
 /** What the guaranteed weapons are drawn from when a table has none. */
 export const SPARE: readonly WeaponId[] = ['kestrel', 'wasp', 'marsh', 'falcon'];
