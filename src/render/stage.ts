@@ -11,20 +11,21 @@ export function createStage(canvas: HTMLCanvasElement): StageCtl {
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(70, 1, 0.08, 5200), sky: any = new SkyView(renderer, scene), glow: any = new Glow(scene);
   scene.add(camera);
   let top = 1.5, low = 0.8, slow = 0, quick = 0;
+  /** a new resolution waits for the next picture: changing it wipes the one just drawn */ let fresh = false;
+  /** seconds of easy going before trying more pixels, and seconds since the last try. A try that fails makes the next one wait longer */ let patience = 12, since = 1e9;
   const S: StageCtl = {
     renderer, scene, camera, glow, sky, night: 0, lightDir: sky.dir, haze: sky.haze, amb: sky.amb, quality: 2, ratio: 1.25, auto: true, cpu: 0,
     unlit: (m, mist = 0) => sky.unlit(m, mist),
-    begin(hour) { sky.clock.hour = hour; sky.apply(); S.night = sky.night; glow.begin(sky.night, false); },
+    begin(hour) { if (fresh) S.resize(); sky.clock.hour = hour; sky.apply(); S.night = sky.night; glow.begin(sky.night, false); },
     finish(dt, focus, t) {
-      const up = Math.min(1, Math.max(0, (camera.position.y - 60) / 300)); (scene.fog as THREE.FogExp2).density *= 1 - 0.55 * up;   // the air is clearer from high up. begin() sets it afresh every picture
       sky.update(t, focus, camera.position); glow.finish(dt, camera.position); const h = canvas.height; glow.scaleTo(h / (2 * Math.tan(camera.fov * Math.PI / 360)));
       renderer.info.reset(); renderer.render(scene, camera);
       if (!S.auto || document.hidden) return;
       // slower than the display for a while: fewer pixels. Easily fast enough for a longer while: more
-      if (dt > 0.0185) { slow += dt; quick = 0; } else { slow = Math.max(0, slow - dt * 0.5); quick += dt; }
-      if (slow > 0.35 && S.ratio > low) { S.ratio = Math.max(low, S.ratio - 0.12); slow = 0; S.resize(); } else if (quick > 12 && S.ratio < top) { S.ratio = Math.min(top, S.ratio + 0.06); quick = 0; S.resize(); }
+      if (dt > 0.0185) { slow += dt; quick = 0; } else { slow = Math.max(0, slow - dt * 0.5); quick += dt; } since += dt;
+      if (slow > 0.35 && S.ratio > low) { S.ratio = Math.max(low, S.ratio - 0.12); slow = 0; fresh = true; patience = since < 20 ? Math.min(120, patience * 2) : 12; since = 1e9; } else if (quick > patience && S.ratio < top) { S.ratio = Math.min(top, S.ratio + 0.06); quick = 0; fresh = true; since = 0; }
     },
-    resize() { const w = innerWidth, h = innerHeight; renderer.setPixelRatio(S.ratio); renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); },
+    resize() { fresh = false; const w = innerWidth, h = innerHeight; renderer.setPixelRatio(S.ratio); renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); },
     setQuality(q) { S.quality = q === 'low' ? 0 : q === 'medium' ? 1 : 2; S.auto = q === 'auto'; const d = devicePixelRatio || 1; top = Math.min(d, 1.5); low = Math.min(d, 0.8); S.ratio = Math.min(d, q === 'low' ? 0.8 : q === 'medium' ? 1.1 : q === 'high' ? 1.6 : 1.25); S.resize(); },
   };
   addEventListener('resize', () => S.resize()); S.resize(); return S;
